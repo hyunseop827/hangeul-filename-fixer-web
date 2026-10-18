@@ -460,7 +460,7 @@ describe("decodeEntryName and repairGarbledName", () => {
     }
   });
 
-  test("a short CP949 name that happens to be valid UTF-8 is read as CP949", () => {
+  test("a short CP949 name that happens to be valid UTF-8, without other clues", () => {
     // Find a syllable whose CP949 bytes form a two-byte UTF-8 sequence for U+0080–U+00BF.
     let syllable = "";
     for (let value = 0xac00; value <= 0xd7a3 && !syllable; value += 1) {
@@ -472,6 +472,7 @@ describe("decodeEntryName and repairGarbledName", () => {
     assert.ok(syllable, "such a syllable exists");
     const name = `${syllable}.txt`;
     sameSpelling(decodeEntryName(/** @type {Uint8Array} */ (encodeCp949(name)), 0, new Uint8Array(0)).name, name);
-    assert.equal(decodeEntryName(utf8("é.txt"), 0, new Uint8Array(0)).name, "é.txt", "a real UTF-8 Latin name stays UTF-8");
+    assert.equal(decodeEntryName(utf8("café.txt"), 0, new Uint8Array(0)).name, "café.txt", "an accented letter in a word stays UTF-8");
+    assert.equal(decodeEntryName(utf8("é.txt"), 0, new Uint8Array(0), { ambiguous: "utf8" }).name, "é.txt", "as in a Mac-made archive");
   });
 });

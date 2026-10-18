@@ -6,6 +6,9 @@
 //   npm run test:swift-parity                          # clones github.com/hyunseop827/hangeul-filename-fixer
 //   npm run test:swift-parity -- --repo ../hangeul-filename-fixer
 //
+// Without --repo it checks the app's current Naming.swift (its default branch); the commit is printed. The rules have
+// not changed since naming.ts of v1.1.0, which src/lib/naming.js copies.
+//
 // Compared per name: windowsSafeFileName(splitFileName(name)), isNfcName(name) and decomposedDisplayName(name).
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -32,17 +35,17 @@ try {
     driver,
     `import Foundation
 func parse(_ line: Substring) -> String {
-	if line == "-" { return "" }
-	return String(String.UnicodeScalarView(line.split(separator: " ").map { Unicode.Scalar(UInt32($0, radix: 16)!)! }))
+\u0009if line == "-" { return "" }
+\u0009return String(String.UnicodeScalarView(line.split(separator: " ").map { Unicode.Scalar(UInt32($0, radix: 16)!)! }))
 }
 func show(_ text: String) -> String {
-	text.unicodeScalars.isEmpty ? "-" : text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: " ")
+\u0009text.unicodeScalars.isEmpty ? "-" : text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: " ")
 }
 var output = ""
 while let line = readLine(strippingNewline: true) {
-	let name = parse(Substring(line))
-	let parts = splitFileName(name)
-	output += show(windowsSafeFileName(stem: parts.stem, extension: parts.extension)) + "\\t" + (isNFCName(name) ? "1" : "0") + "\\t" + show(decomposedDisplayName(name)) + "\\n"
+\u0009let name = parse(Substring(line))
+\u0009let parts = splitFileName(name)
+\u0009output += show(windowsSafeFileName(stem: parts.stem, extension: parts.extension)) + "\\t" + (isNFCName(name) ? "1" : "0") + "\\t" + show(decomposedDisplayName(name)) + "\\n"
 }
 FileHandle.standardOutput.write(output.data(using: .utf8)!)
 `
@@ -86,11 +89,11 @@ function corpus() {
 
   const alphabet = [
     ..."aZ._ -:?\\/<>|*\"CONPRAUXLMT0123456789",
-    "¹", "²", "³", "⁴", "　", " ", "﻿", "\u0085", "​", " ", "\u0000", "\u001f", "\r", "\n", "\t",
-    "ᄀ", "ᄒ", "ᄓ", "ᅟ", "ᅠ", "ᅡ", "ᅵ", "ᅶ", "ᆧ", "ᆨ", "ᇂ", "ᇃ",
-    "가", "각", "히", "힣", "ꥠ", "ힰ", "ퟋ", "ㄱ", "ㅏ",
-    "́", "̇", "̣", "̸", "̊", "̈́", "ཱི", "क़", "K", "Ω", "豈", "\u{2f800}",
-    "İ", "ß", "Σ", "\u{1F600}", "‍", "가", "한", "글", "é", "e"
+    "¹", "²", "³", "⁴", "\u3000", "\u00a0", "\ufeff", "\u0085", "\u200b", "\u2028", "\u0000", "\u001f", "\r", "\n", "\t",
+    "\u1100", "\u1112", "\u1113", "\u115f", "\u1160", "\u1161", "\u1175", "\u1176", "\u11a7", "\u11a8", "\u11c2", "\u11c3",
+    "가", "각", "히", "힣", "\ua960", "\ud7b0", "\ud7cb", "ㄱ", "ㅏ",
+    "\u0301", "\u0307", "\u0323", "\u0338", "\u030a", "\u0344", "\u0f73", "\u0958", "\u212a", "\u2126", "\uf900", "\u{2f800}",
+    "İ", "ß", "Σ", "\u{1F600}", "\u200d", "가", "한", "글", "é", "e"
   ];
   let seed = 20261018;
   const random = () => {

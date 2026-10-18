@@ -1,10 +1,15 @@
 // Lists the entries of a dropped ZIP without decompressing anything: the central directory and each local header are
 // read with Blob.slice, so even a large archive costs only a few small reads per entry. The compressed data is later
 // copied as it is into the new archive (see zip-write.js).
-import { decodeEntryName } from "./zip-names.js";
+import { decodeEntryName, possibleEncodings } from "./zip-names.js";
 
 const max16 = 0xffff;
 const max32 = 0xffffffff;
+
+/** "Version made by" hosts that are DOS or Windows: their names may use a backslash as a separator, and a code page. */
+const windowsHosts = new Set([0, 6, 10, 14]);
+/** Unix and macOS, where a backslash is an ordinary character of a name and names are UTF-8. */
+const unixHosts = new Set([3, 19]);
 
 export class ZipReadError extends Error {
   /** @param {"not-zip" | "multi-disk" | "corrupt"} code @param {string} message */
@@ -16,13 +21,14 @@ export class ZipReadError extends Error {
 
 /**
  * @typedef {object} ZipItem  An entry of a dropped ZIP, in the shape plan.js takes.
- * @property {string[]} path                 the decoded name, split at "/" and "\"
+ * @property {string[]} path                 the decoded name, split at "/" (and at backslashes in archives made on Windows)
  * @property {boolean} isDirectory
+ * @property {boolean} isSymlink             a Unix symbolic link; its data is the target path
  * @property {number} size                   uncompressed size
  * @property {number | undefined} lastModified
  * @property {import("./zip-write.js").RawZipData} raw
  * @property {import("./zip-names.js").DecodedName} decodedName
- * @property {"encrypted" | "corrupt" | null} error
+ * @property {"encrypted" | "corrupt" | null} error   files only; a folder has no data to lose
  */
 
 /**
@@ -32,9 +38,87 @@ export class ZipReadError extends Error {
 export async function readZip(archive) {
   const { entryCount, centralOffset, centralSize, shift } = await readEnd(archive);
   const central = await bytesAt(archive, centralOffset, centralSize);
-  const view = new DataView(central.buffer, central.byteOffset, central.byteLength);
+  const records = parseCentralDirectory(central, entryCount);
+
+  // Unflagged names that are valid UTF-8 and valid CP949 are read the way the rest of the archive is: one name that
+  // can only be CP949 (or only UTF-8) settles it. Failing that, the system that made the entry decides.
+  let onlyCp949 = 0;
+  let onlyUtf8 = 0;
+  for (const record of records) {
+    const possible = possibleEncodings(record.nameBytes, record.flags, record.centralExtra);
+    if (possible?.cp949 && !possible.utf8) onlyCp949 += 1;
+    if (possible?.utf8 && !possible.cp949) onlyUtf8 += 1;
+  }
+  const archiveEncoding = onlyCp949 > 0 && onlyUtf8 === 0 ? "cp949" : onlyUtf8 > 0 && onlyCp949 === 0 ? "utf8" : null;
+
   /** @type {ZipItem[]} */
   const items = [];
+  for (const record of records) {
+    const host = record.versionMadeBy >> 8;
+    const ambiguous = archiveEncoding ?? (windowsHosts.has(host) ? "cp949" : unixHosts.has(host) ? "utf8" : "guess");
+    const decodedName = decodeEntryName(record.nameBytes, record.flags, record.centralExtra, { ambiguous });
+    const separator = windowsHosts.has(host) ? /[/\\]/ : /\//;
+    const unixMode = unixHosts.has(host) ? record.externalAttributes >>> 16 : 0;
+    const isDirectory =
+      (windowsHosts.has(host) ? /[/\\]$/ : /\/$/).test(decodedName.name) ||
+      (unixMode & 0o170000) === 0o040000 ||
+      (record.uncompressedSize === 0 && (record.externalAttributes & 0x10) !== 0);
+
+    /** @type {import("./zip-write.js").RawZipData} */
+    const raw = {
+      archive,
+      dataOffset: 0,
+      compressedSize: record.compressedSize,
+      uncompressedSize: record.uncompressedSize,
+      crc32: record.crc32,
+      method: record.method,
+      flags: record.flags,
+      versionNeeded: record.versionNeeded,
+      versionMadeBy: record.versionMadeBy,
+      internalAttributes: record.internalAttributes,
+      externalAttributes: record.externalAttributes,
+      dosTime: record.dosTime,
+      dosDate: record.dosDate,
+      localExtra: new Uint8Array(0),
+      centralExtra: record.centralExtra
+    };
+
+    /** @type {ZipItem["error"]} */
+    let error = !isDirectory && record.flags & 0b1000001 ? "encrypted" : null;
+    try {
+      const local = await readLocalHeader(archive, record.localOffset + shift);
+      raw.dataOffset = local.dataOffset;
+      raw.localExtra = local.extra;
+      if (!isDirectory && local.dataOffset + record.compressedSize > archive.size) {
+        error = "corrupt";
+      }
+    } catch (cause) {
+      if (!(cause instanceof ZipReadError)) {
+        throw cause;
+      }
+      // A folder is written again from its central record alone.
+      error = isDirectory ? null : "corrupt";
+    }
+
+    items.push({
+      path: decodedName.name.split(separator).filter((segment) => segment !== "" && segment !== "." && segment !== ".."),
+      isDirectory,
+      isSymlink: !isDirectory && (unixMode & 0o170000) === 0o120000,
+      size: record.uncompressedSize,
+      lastModified: entryTime(raw),
+      raw,
+      decodedName,
+      error
+    });
+  }
+
+  return items;
+}
+
+/** @param {Uint8Array} central @param {number} entryCount */
+function parseCentralDirectory(central, entryCount) {
+  const view = new DataView(central.buffer, central.byteOffset, central.byteLength);
+  const records = [];
 
   let position = 0;
   for (let index = 0; index < entryCount; index += 1) {
@@ -50,9 +134,7 @@ export async function readZip(archive) {
       throw new ZipReadError("corrupt", "The central directory is damaged");
     }
 
-    const nameBytes = central.slice(position + 46, position + 46 + nameLength);
     const centralExtra = central.slice(position + 46 + nameLength, position + 46 + nameLength + extraLength);
-    const flags = view.getUint16(position + 8, true);
     let compressedSize = view.getUint32(position + 20, true);
     let uncompressedSize = view.getUint32(position + 24, true);
     let localOffset = view.getUint32(position + 42, true);
@@ -75,58 +157,26 @@ export async function readZip(archive) {
       if (localOffset === max32) localOffset = next();
     }
 
-    const decodedName = decodeEntryName(nameBytes, flags, centralExtra);
-    const externalAttributes = view.getUint32(position + 38, true);
-    const isDirectory = /[/\\]$/.test(decodedName.name) || (uncompressedSize === 0 && (externalAttributes & 0x10) !== 0);
-
-    /** @type {import("./zip-write.js").RawZipData} */
-    const raw = {
-      archive,
-      dataOffset: 0,
-      compressedSize,
-      uncompressedSize,
-      crc32: view.getUint32(position + 16, true),
-      method: view.getUint16(position + 10, true),
-      flags,
-      versionNeeded: view.getUint16(position + 6, true),
+    records.push({
+      nameBytes: central.slice(position + 46, position + 46 + nameLength),
+      centralExtra,
       versionMadeBy: view.getUint16(position + 4, true),
-      internalAttributes: view.getUint16(position + 36, true),
-      externalAttributes,
+      versionNeeded: view.getUint16(position + 6, true),
+      flags: view.getUint16(position + 8, true),
+      method: view.getUint16(position + 10, true),
       dosTime: view.getUint16(position + 12, true),
       dosDate: view.getUint16(position + 14, true),
-      localExtra: new Uint8Array(0),
-      centralExtra
-    };
-
-    /** @type {ZipItem["error"]} */
-    let error = flags & 0b1000001 ? "encrypted" : null;
-    try {
-      const local = await readLocalHeader(archive, localOffset + shift);
-      raw.dataOffset = local.dataOffset;
-      raw.localExtra = local.extra;
-      if (local.dataOffset + compressedSize > archive.size) {
-        error = "corrupt";
-      }
-    } catch (cause) {
-      if (!(cause instanceof ZipReadError)) {
-        throw cause;
-      }
-      error = "corrupt";
-    }
-
-    items.push({
-      path: decodedName.name.split(/[/\\]/).filter((segment) => segment !== "" && segment !== "." && segment !== ".."),
-      isDirectory,
-      size: uncompressedSize,
-      lastModified: entryTime(raw),
-      raw,
-      decodedName,
-      error
+      crc32: view.getUint32(position + 16, true),
+      compressedSize,
+      uncompressedSize,
+      internalAttributes: view.getUint16(position + 36, true),
+      externalAttributes: view.getUint32(position + 38, true),
+      localOffset
     });
     position = recordEnd;
   }
 
-  return items;
+  return records;
 }
 
 /** @param {Blob} archive */
@@ -135,7 +185,8 @@ async function readEnd(archive) {
     throw new ZipReadError("not-zip", "Too short to be a ZIP");
   }
 
-  const tailStart = Math.max(0, archive.size - (22 + max16));
+  // The longest comment, plus room for the ZIP64 locator in front of the end record.
+  const tailStart = Math.max(0, archive.size - (22 + max16 + 20));
   const tail = await bytesAt(archive, tailStart, archive.size - tailStart);
   const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
 
@@ -166,12 +217,18 @@ async function readEnd(archive) {
 
   const locatorPosition = endPosition - 20;
   if (locatorPosition >= 0 && view.getUint32(locatorPosition, true) === 0x07064b50) {
-    const recordOffset = readUint64(view, locatorPosition + 8);
-    const record = await bytesAt(archive, recordOffset, 56);
-    const recordView = new DataView(record.buffer, record.byteOffset, record.byteLength);
-    if (record.length < 56 || recordView.getUint32(0, true) !== 0x06064b50) {
+    // The record normally sits right before its locator; with data in front of the archive, its offset is off by
+    // the same amount as every other offset.
+    let recordOffset = readUint64(view, locatorPosition + 8);
+    let record = await bytesAt(archive, recordOffset, 56);
+    if (!hasSignature(record, 0x06064b50)) {
+      recordOffset = tailStart + locatorPosition - 56;
+      record = recordOffset >= 0 ? await bytesAt(archive, recordOffset, 56) : new Uint8Array(0);
+    }
+    if (record.length < 56 || !hasSignature(record, 0x06064b50)) {
       throw new ZipReadError("corrupt", "The ZIP64 end record is missing");
     }
+    const recordView = new DataView(record.buffer, record.byteOffset, record.byteLength);
     disk = recordView.getUint32(16, true);
     centralDisk = recordView.getUint32(20, true);
     entryCount = readUint64(recordView, 32);
@@ -188,8 +245,7 @@ async function readEnd(archive) {
   let shift = 0;
   if (centralOffset + centralSize !== centralEnd && centralEnd - centralSize >= 0) {
     const expected = centralEnd - centralSize;
-    const signature = await bytesAt(archive, expected, 4);
-    if (signature.length === 4 && new DataView(signature.buffer).getUint32(0, true) === 0x02014b50) {
+    if (hasSignature(await bytesAt(archive, expected, 4), 0x02014b50)) {
       shift = expected - centralOffset;
       centralOffset = expected;
     }
@@ -225,13 +281,19 @@ async function readLocalHeader(archive, offset) {
 }
 
 /**
- * The modification time, for showing it: the UTC "UT" field when there is one, else the MS-DOS local time.
+ * The modification time, for showing it and for folders without one: a UTC extra field when there is one, else the
+ * MS-DOS local time.
  * @param {import("./zip-write.js").RawZipData} raw
  */
 function entryTime(raw) {
   const timestamp = findExtraField(raw.centralExtra, 0x5455) ?? findExtraField(raw.localExtra, 0x5455);
   if (timestamp && timestamp.length >= 5 && timestamp[0] & 1) {
     return new DataView(timestamp.buffer, timestamp.byteOffset, timestamp.byteLength).getUint32(1, true) * 1000;
+  }
+  // The older Info-ZIP Unix field (0x5855, written by ditto): access time, then modification time.
+  const unix = findExtraField(raw.centralExtra, 0x5855) ?? findExtraField(raw.localExtra, 0x5855);
+  if (unix && unix.length >= 8) {
+    return new DataView(unix.buffer, unix.byteOffset, unix.byteLength).getUint32(4, true) * 1000;
   }
 
   const { dosDate, dosTime } = raw;
@@ -261,6 +323,11 @@ function findExtraField(extra, wanted) {
     position += 4 + size;
   }
   return null;
+}
+
+/** @param {Uint8Array} bytes @param {number} signature */
+function hasSignature(bytes, signature) {
+  return bytes.length >= 4 && new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) === signature;
 }
 
 /** @param {Blob} blob @param {number} offset @param {number} length */

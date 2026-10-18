@@ -6,8 +6,14 @@
 // Folders keep their structure; two folders that end up with the same name stay two folders ("자료", "자료 (2)").
 import { fixFileName, splitFileName } from "./naming.js";
 
-/** Longer relative paths may not fit Windows' 260-character limit once the folder they are unpacked in is added. */
-export const windowsPathWarningLength = 200;
+/**
+ * Windows Explorer refuses to unpack a path over 260 characters (folders: 248), counting the folder it unpacks into.
+ * That folder is often long: C:\Users\홍길동\Downloads\fixed-files\ is about 40 characters, Explorer's temporary
+ * folder for a file opened inside the ZIP about 60, Outlook's attachment cache about 90. Paths inside the ZIP longer
+ * than these get a warning.
+ */
+export const windowsPathWarningLength = 160;
+export const windowsFolderPathWarningLength = 148;
 /** NTFS allows 255 UTF-16 units per name. */
 export const windowsNameLimit = 255;
 
@@ -20,18 +26,25 @@ export const windowsNameLimit = 255;
  * @property {Blob} [blob]                   a new file's data
  * @property {import("./zip-write.js").RawZipData} [raw]   an entry of a dropped ZIP
  * @property {import("./zip-names.js").DecodedName} [decodedName]
+ * @property {boolean} [isSymlink]
  * @property {"encrypted" | "corrupt" | null} [error]
  */
 
 /**
- * @typedef {import("./naming.js").NameReason | { code: "collision", number: number }} RowReason
+ * @typedef {(
+ *   | import("./naming.js").NameReason
+ *   | { code: "collision", number: number }
+ *   | { code: "encoding", from: import("./zip-names.js").NameEncoding }
+ *   | { code: "repaired", how: import("./zip-names.js").Repair }
+ *   | { code: "invalid-unicode" }
+ * )} RowReason
  * @typedef {(
  *   | { code: "path-long", length: number }
  *   | { code: "name-long", length: number }
  *   | { code: "cp949-replaced", characters: string[] }
  *   | { code: "cp949-collision", number: number }
  * )} RowWarning
- * @typedef {{ code: "mac-metadata", hidden: number } | { code: "encrypted" } | { code: "corrupt" }} Exclusion
+ * @typedef {{ code: "mac-metadata", hidden: number } | { code: "symlink" } | { code: "encrypted" } | { code: "corrupt" }} Exclusion
  */
 
 /**
@@ -65,6 +78,7 @@ export const windowsNameLimit = 255;
  * @property {boolean} isDirectory
  * @property {boolean} implicit
  * @property {InputItem | null} item
+ * @property {InputItem | null} impliedBy  for an implicit folder, the first item inside it (its name was read with it)
  * @property {Node[]} children
  * @property {Map<string, Node>} folders   child folders by original name, to merge repeated paths
  */
@@ -89,11 +103,11 @@ export function makePlan(items, { cp949 = false, replaceNonCp949, now = Date.now
     }
     let parent = root;
     for (const segment of item.path.slice(0, -1)) {
-      parent = folderNode(parent, segment);
+      parent = folderNode(parent, segment, item);
     }
     const name = /** @type {string} */ (item.path.at(-1));
     if (item.isDirectory) {
-      const folder = folderNode(parent, name);
+      const folder = folderNode(parent, name, item);
       folder.implicit = false;
       folder.item = item;
     } else {
@@ -115,10 +129,11 @@ export function makePlan(items, { cp949 = false, replaceNonCp949, now = Date.now
  * @param {number} now
  */
 function visitFolder(folder, at, plan, replaceNonCp949, now) {
-  const exclusions = folder.children.map(exclusionOf);
+  const exclusions = exclusionsOf(folder);
   const kept = folder.children.filter((_child, index) => !exclusions[index]);
 
-  const fixed = kept.map((child) => fixFileName(child.originalName));
+  // A name with half a surrogate pair (possible on NTFS) could not be written as UTF-8; it gets U+FFFD first.
+  const fixed = kept.map((child) => fixFileName(toWellFormed(child.originalName)));
   const names = uniqueNames(
     kept.map((child, index) => ({ name: fixed[index].name, isDirectory: child.isDirectory, unchanged: fixed[index].name === child.originalName }))
   );
@@ -144,9 +159,21 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
     const fixedPath = joinPath(at.fixedPath, name.name);
     const cp949Name = cp949Names?.[index];
     const cp949Path = cp949Name ? joinPath(at.cp949Path, cp949Name.name) : null;
+    const decodedName = (child.item ?? child.impliedBy)?.decodedName ?? null;
 
     /** @type {RowReason[]} */
     const reasons = [...fixed[index].reasons];
+    if (toWellFormed(child.originalName) !== child.originalName) {
+      reasons.push({ code: "invalid-unicode" });
+    }
+    // A name from a ZIP that was CP949, or UTF-8 without the flag, is written as flagged UTF-8 even when it reads the
+    // same: the bytes, and what an old Windows shows, change.
+    if (decodedName?.repaired) {
+      reasons.push({ code: "repaired", how: decodedName.repaired });
+    }
+    if (decodedName && decodedName.encoding !== "utf8-flag" && decodedName.encoding !== "ascii") {
+      reasons.push({ code: "encoding", from: decodedName.encoding });
+    }
     if (name.number > 1) {
       reasons.push({ code: "collision", number: name.number });
     }
@@ -156,7 +183,7 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
     if (name.name.length > windowsNameLimit) {
       warnings.push({ code: "name-long", length: name.name.length });
     }
-    if (fixedPath.length > windowsPathWarningLength) {
+    if (fixedPath.length > (child.isDirectory ? windowsFolderPathWarningLength : windowsPathWarningLength)) {
       warnings.push({ code: "path-long", length: fixedPath.length });
     }
     const replaced = cp949Replaced?.[index].replaced ?? [];
@@ -179,7 +206,7 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
       reasons,
       warnings,
       excluded: null,
-      decodedName: child.item?.decodedName ?? null,
+      decodedName,
       size: child.isDirectory ? undefined : child.item?.size ?? child.item?.blob?.size,
       lastModified,
       depth: at.depth
@@ -255,29 +282,67 @@ export function numberedName(name, number, isDirectory) {
 }
 
 /**
- * Two names that Windows would take for the same file get the same key: each character is upper-cased when that
- * keeps it a single character (NTFS compares through such a table; "ß" does not become "SS").
+ * Two names that Windows would take for the same file get the same key. NTFS compares names through a table that
+ * upper-cases one UTF-16 unit at a time, so each character is upper-cased when that gives a single character, and
+ * otherwise lower-cased when that does ("ᾳ" and "ᾼ" upper-case to two letters but are one name to NTFS). "ß" stays
+ * "ß": it is not "SS" for Windows.
  * @param {string} name
  */
 export function comparisonKey(name) {
   let key = "";
   for (const character of name) {
     const upper = character.toUpperCase();
-    key += [...upper].length === 1 ? upper : character;
+    if ([...upper].length === 1) {
+      key += upper;
+      continue;
+    }
+    const lower = character.toLowerCase();
+    key += [...lower].length === 1 ? lower : character;
   }
   return key;
 }
 
-/** macOS metadata that only clutters a Windows folder: .DS_Store, AppleDouble "._" files, __MACOSX, "Icon\r". */
-function exclusionOf(/** @type {Node} */ node) {
-  if (node.item?.error) {
-    return /** @type {Exclusion} */ ({ code: node.item.error });
-  }
-  const name = node.originalName;
-  const isMacMetadata = node.isDirectory
-    ? name === "__MACOSX"
-    : name === ".DS_Store" || name.startsWith("._") || name === "Icon\r";
-  return isMacMetadata ? /** @type {Exclusion} */ ({ code: "mac-metadata", hidden: countDescendants(node) }) : null;
+/**
+ * macOS files that mean nothing on Windows: Finder's .DS_Store, folder icons ("Icon\r"), the __MACOSX folder of
+ * Archive Utility, and what a Mac leaves on USB drives (Spotlight and fsevents data, and .Trashes, which holds
+ * deleted files). "Thumbs.db" and "desktop.ini" belong to Windows and stay.
+ */
+const macMetadataNames = new Set([
+  ".DS_Store",
+  "Icon\r",
+  ".localized",
+  "__MACOSX",
+  ".Spotlight-V100",
+  ".fseventsd",
+  ".Trashes",
+  ".TemporaryItems",
+  ".DocumentRevisions-V100",
+  ".VolumeIcon.icns",
+  ".apdisk",
+  ".com.apple.timemachine.donotpresent"
+]);
+
+/**
+ * Why each child of a folder is left out, or null. An AppleDouble file "._x" (resource fork and extended attributes
+ * of "x", made on drives that cannot store them) is left out only next to its "x"; a "._" name of its own stays.
+ * @param {Node} folder
+ * @returns {Array<Exclusion | null>}
+ */
+function exclusionsOf(folder) {
+  const names = new Set(folder.children.map((child) => child.originalName.normalize("NFC")));
+  return folder.children.map((node) => {
+    if (node.item?.error && !node.isDirectory) {
+      return /** @type {Exclusion} */ ({ code: node.item.error });
+    }
+    if (node.item?.isSymlink) {
+      return /** @type {Exclusion} */ ({ code: "symlink" });
+    }
+    const name = node.originalName;
+    const isAppleDouble = name.startsWith("._") && names.has(name.slice(2).normalize("NFC"));
+    return macMetadataNames.has(name) || isAppleDouble
+      ? /** @type {Exclusion} */ ({ code: "mac-metadata", hidden: countDescendants(node) })
+      : null;
+  });
 }
 
 /**
@@ -296,7 +361,7 @@ function excludedRow(node, exclusion, at) {
     reasons: [],
     warnings: [],
     excluded: exclusion,
-    decodedName: node.item?.decodedName ?? null,
+    decodedName: (node.item ?? node.impliedBy)?.decodedName ?? null,
     size: node.isDirectory ? undefined : node.item?.size ?? node.item?.blob?.size,
     lastModified: node.item?.lastModified,
     depth: at.depth
@@ -308,28 +373,38 @@ function countDescendants(node) {
   return node.children.reduce((sum, child) => sum + 1 + countDescendants(child), 0);
 }
 
-/** @param {Node} node @returns {number | undefined} */
+/** The newest time among what goes into the archive. @param {Node} node @returns {number | undefined} */
 function latestTime(node) {
+  const exclusions = exclusionsOf(node);
   let latest;
-  for (const child of node.children) {
+  node.children.forEach((child, index) => {
+    if (exclusions[index]) {
+      return;
+    }
     const time = child.item?.lastModified ?? (child.isDirectory ? latestTime(child) : undefined);
     if (time !== undefined && (latest === undefined || time > latest)) {
       latest = time;
     }
-  }
+  });
   return latest;
+}
+
+/** String.prototype.toWellFormed, which older Safari lacks. @param {string} text */
+function toWellFormed(text) {
+  return text.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd");
 }
 
 /** @param {string} name @param {boolean} isDirectory @param {boolean} implicit @param {InputItem | null} item @returns {Node} */
 function makeNode(name, isDirectory, implicit, item) {
-  return { originalName: name, isDirectory, implicit, item, children: [], folders: new Map() };
+  return { originalName: name, isDirectory, implicit, item, impliedBy: null, children: [], folders: new Map() };
 }
 
-/** @param {Node} parent @param {string} name */
-function folderNode(parent, name) {
+/** @param {Node} parent @param {string} name @param {InputItem} item the item whose path names this folder */
+function folderNode(parent, name, item) {
   let folder = parent.folders.get(name);
   if (!folder) {
     folder = makeNode(name, true, true, null);
+    folder.impliedBy = item;
     parent.folders.set(name, folder);
     parent.children.push(folder);
   }

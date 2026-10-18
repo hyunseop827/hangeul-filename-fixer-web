@@ -59,7 +59,7 @@ print(json.dumps(m))
     assert.equal(decodeCp949(Uint8Array.of(0xc7, 0xd1, 0xb1, 0xdb, 0x2e, 0x74, 0x78, 0x74)), "한글.txt");
     assert.equal(decodeCp949(Uint8Array.of(0x81, 0x41)), "갂", "a UHC extension syllable");
     assert.equal(encodeCp949("\u{1F600}.txt"), null, "emoji");
-    assert.equal(encodeCp949("한"), null, "conjoining jamo (NFD) have no code");
+    assert.equal(encodeCp949("\u1112\u1161\u11ab"), null, "conjoining jamo (NFD) have no code");
     assert.equal(encodeCp949("é"), null);
     assert.deepEqual(encodeCp949(""), new Uint8Array(0));
   });

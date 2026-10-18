@@ -18,7 +18,7 @@ const choseongLetters = [..."ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌ
 const jungseongLetters = [..."ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"];
 const jongseongLetters = [..."ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"];
 
-/** The name used when nothing is left of a stem. */
+/** The name windowsSafeStem uses when nothing is left of a stem. */
 export const emptyStemName = "파일";
 
 /**
@@ -40,7 +40,7 @@ export function windowsSafeStem(rawStem) {
   let stem = rawStem.normalize("NFC").replace(forbiddenCharacters, "_").trim().replace(/[. ]+$/, "");
 
   if (stem.length === 0) {
-    stem = emptyStemName;
+    stem = "파일";
   }
 
   // Windows treats "CON", "con.tar.gz" and "NUL .txt" alike: the part before the first dot decides.

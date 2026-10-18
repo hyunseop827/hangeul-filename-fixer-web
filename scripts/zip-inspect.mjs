@@ -15,7 +15,7 @@
 // - that the local header agrees with the central record (version, flags, method, time, CRC, sizes, name bytes);
 // - the CRC-32 of the data (stored entries, and deflated ones through zlib);
 // - UTF-8 archive: bit 11 is set, the name is valid UTF-8 and NFC;
-//   CP949 archive: bit 11 is clear and the name decodes as CP949;
+//   CP949 archive: bit 11 is clear, the entry says it was made on MS-DOS, and the name decodes as CP949;
 // - every path segment is a valid Windows name (no < > : " / \ | ? * or control characters, no device name, no
 //   trailing dot or space), folders end with "/", no two paths are the same for Windows (letter case ignored), and
 //   no path is absolute or climbs with "..".
@@ -158,6 +158,8 @@ export function inspectZip(bytes, { encoding = "utf8" } = {}) {
       if (name !== name.normalize("NFC")) fail(`${label}: "${name}" is not NFC`);
     } else {
       if (flags & 0x800) fail(`${label}: bit 11 (UTF-8) is set in a CP949 archive`);
+      // 7-Zip reads unflagged names of Unix-made entries as UTF-8; only DOS and NTFS ones get the code page.
+      if (versionMadeBy >> 8 !== 0) fail(`${label}: a CP949 entry must say it was made on MS-DOS (host 0)`);
       const decoded = decodeCp949(nameBytes);
       if (decoded === null) {
         fail(`${label}: the name is not valid CP949`);
@@ -167,7 +169,7 @@ export function inspectZip(bytes, { encoding = "utf8" } = {}) {
     }
     const isDirectory = name.endsWith("/");
     checkPath(name, label, fail);
-    const key = [...name.replace(/\/$/, "")].map((c) => ([...c.toUpperCase()].length === 1 ? c.toUpperCase() : c)).join("");
+    const key = [...name.replace(/\/$/, "")].map(upcase).join("");
     if (seenPaths.has(key)) fail(`${label}: "${name}" is the same path for Windows as "${seenPaths.get(key)}"`);
     seenPaths.set(key, name);
 
@@ -267,6 +269,18 @@ export function inspectZip(bytes, { encoding = "utf8" } = {}) {
   }
 
   return { ok: errors.length === 0, errors, entries, zip64 };
+}
+
+/**
+ * One character as NTFS compares it: its simple upper case. JavaScript only has the full mapping, so a character
+ * whose upper case is longer is compared by its lower case when that is one character (ᾳ and ᾼ are the same name).
+ * @param {string} character
+ */
+function upcase(character) {
+  const upper = character.toUpperCase();
+  if ([...upper].length === 1) return upper;
+  const lower = character.toLowerCase();
+  return [...lower].length === 1 ? lower : character;
 }
 
 /** @param {string} name @param {string} label @param {(message: string) => void} fail */

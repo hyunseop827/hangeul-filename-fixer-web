@@ -7,17 +7,23 @@
 // times and attributes; only the name is new.
 //
 // Names: "utf8" writes UTF-8 with general purpose bit 11 on every entry; "cp949" writes CP949 bytes with bit 11 off,
-// for legacy Windows that ignores the flag. ZIP64 records are added only when a size, an offset or the entry count
-// needs them (or always, with zip64: "always", for tests).
+// for legacy Windows that ignores the flag. The CP949 archive also says it was made on MS-DOS: 7-Zip reads an
+// unflagged name from a Unix-made entry as UTF-8 and only uses the Windows code page for DOS and NTFS ones. ZIP64
+// records are added only when a size, an offset or the entry count needs them (or always, with zip64: "always").
 import { blobCrc32 } from "./crc32.js";
 
 const utf8Flag = 1 << 11;
 const max16 = 0xffff;
 const max32 = 0xffffffff;
 const versionMadeByUnix = (3 << 8) | 20;
+const versionMadeByDos = (0 << 8) | 20;
 const fileMode = 0o100644;
 const directoryMode = 0o040755;
+const dosReadOnlyAttribute = 0x01;
 const dosDirectoryAttribute = 0x10;
+const dosArchiveAttribute = 0x20;
+/** "Version made by" hosts whose external attributes are DOS attributes. */
+const dosHosts = new Set([0, 6, 10, 14]);
 
 /** Extra fields that describe the old name or the old layout, and so are not copied. */
 const staleExtraFields = new Set([0x0001, 0x7075, 0x6375]);
@@ -96,6 +102,10 @@ export async function createZip(entries, { encoding = "utf8", zip64 = "auto", si
             onProgress?.({ doneBytes, totalBytes });
           }
         });
+
+    if (encoding === "cp949") {
+      Object.assign(fields, dosMadeBy(fields.versionMadeBy, fields.externalAttributes, isDirectory));
+    }
 
     const needsZip64 =
       zip64 === "always" || fields.compressedSize >= max32 || fields.uncompressedSize >= max32 || offset >= max32;
@@ -254,9 +264,10 @@ function rawFields(raw, isDirectory) {
     crc32: isDirectory ? 0 : raw.crc32,
     compressedSize: isDirectory ? 0 : raw.compressedSize,
     uncompressedSize: isDirectory ? 0 : raw.uncompressedSize,
-    method: raw.method,
+    // A folder has no data, so it is stored (Java writes folders "deflated", which zero bytes are not).
+    method: isDirectory ? 0 : raw.method,
     // Bits 1–2 describe the compression and stay. The sizes are now in the headers, so no data descriptor (bit 3).
-    flags: raw.flags & 0b110,
+    flags: isDirectory ? 0 : raw.flags & 0b110,
     versionNeeded: Math.max(20, raw.versionNeeded & 0xff),
     versionMadeBy: raw.versionMadeBy,
     internalAttributes: raw.internalAttributes,
@@ -266,6 +277,28 @@ function rawFields(raw, isDirectory) {
     localExtra: keepExtraFields(raw.localExtra),
     centralExtra: keepExtraFields(raw.centralExtra)
   };
+}
+
+/**
+ * "Made by MS-DOS" with DOS attributes, for the CP949 archive. A Unix mode keeps only what DOS can say: a folder, and a
+ * file without the owner's write permission is read-only.
+ * @param {number} versionMadeBy @param {number} externalAttributes @param {boolean} isDirectory
+ */
+function dosMadeBy(versionMadeBy, externalAttributes, isDirectory) {
+  const host = versionMadeBy >> 8;
+  let attributes;
+  if (dosHosts.has(host)) {
+    attributes = externalAttributes & 0xff;
+  } else if (isDirectory) {
+    attributes = dosDirectoryAttribute;
+  } else {
+    const mode = externalAttributes >>> 16;
+    attributes = dosArchiveAttribute | (mode !== 0 && (mode & 0o200) === 0 ? dosReadOnlyAttribute : 0);
+  }
+  if (isDirectory) {
+    attributes |= dosDirectoryAttribute;
+  }
+  return { versionMadeBy: versionMadeByDos, externalAttributes: attributes };
 }
 
 /**
