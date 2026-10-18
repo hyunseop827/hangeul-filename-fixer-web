@@ -27,6 +27,8 @@
     <input type="file" id="folder-input" class="visually-hidden" webkitdirectory tabindex="-1" aria-hidden="true">
   </section>
 
+  <div id="messages" class="messages" role="status" aria-live="polite" hidden></div>
+
   <section id="result" class="result" aria-labelledby="result-title" hidden>
     <h2 id="result-title" class="visually-hidden">정리 결과</h2>
     <p id="summary" class="summary" role="status" aria-live="polite"></p>
@@ -39,7 +41,6 @@
         <progress id="progress-bar" value="0" max="1"></progress>
         <span id="progress-text"></span>
       </div>
-      <div id="messages" class="messages" role="status" aria-live="polite" hidden></div>
       <p class="secondary-actions">
         <button type="button" id="raw-mode" class="link" aria-expanded="false" aria-controls="raw-panel">파일 그대로 받기 (메일 첨부에는 비추천)</button>
         <span aria-hidden="true">·</span>

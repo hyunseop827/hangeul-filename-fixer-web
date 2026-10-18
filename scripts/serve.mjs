@@ -6,7 +6,7 @@
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createBrotliCompress, createGzip } from "node:zlib";
-import { extname, join, normalize } from "node:path";
+import { extname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -46,13 +46,19 @@ const rules = readHeaderRules();
 
 createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
-  let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, "");
-  if (path.endsWith("/")) {
-    path += "index.html";
+  let decoded;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    response.writeHead(400).end("Bad request");
+    return;
   }
+  // posix.normalize of an absolute path never climbs above "/", so the file stays inside dist/.
+  const clean = posix.normalize(`/${decoded}`);
+  let path = clean.endsWith("/") ? `${clean}index.html` : clean;
   let file = join(dist, path);
   if (existsSync(file) && statSync(file).isDirectory()) {
-    response.writeHead(308, { Location: `${url.pathname}/` }).end();
+    response.writeHead(308, { Location: `${clean}/` }).end();
     return;
   }
   const status = existsSync(file) ? 200 : 404;

@@ -1,7 +1,7 @@
 // The tool page end to end: files in (picker, folder picker, drop, ZIP), table, ZIP out, and the downloaded ZIP
 // checked byte by byte with scripts/zip-inspect.mjs.
 import { expect, test } from "@playwright/test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectZip } from "../scripts/zip-inspect.mjs";
@@ -153,6 +153,8 @@ test("a picked folder keeps its structure, folder names fixed too", async ({ pag
 
     await page.locator("#folder-input").setInputFiles(top);
     await expect(page.locator("#summary")).toContainText("이름 바뀜");
+    // The NFD spelling reached the page: the folder row says its syllables were separated.
+    expect((await tableRows(page))[0][2]).toContain("자소 분리 2글자");
 
     const report = inspect((await download(page))["fixed-files.zip"]);
     expect(report.entries.map((entry) => entry.name).sort()).toEqual(["과제/", "과제/1주차/", "과제/1주차/보고서.hwp", "과제/_CON.txt"].sort());
@@ -240,42 +242,185 @@ test("clearing empties the table", async ({ page }) => {
   await expect(page.locator("#result")).toBeHidden();
 });
 
-test("a 150 MB file is zipped without freezing the page", async ({ page, browserName }) => {
-  test.skip(browserName !== "chromium", "one browser is enough for the size test");
-  test.setTimeout(180_000);
-  const root = mkdtempSync(join(tmpdir(), "hff-e2e-big-"));
-  try {
-    const path = join(root, nfd("큰 파일.bin"));
-    const chunk = Buffer.alloc(1024 * 1024);
-    for (let index = 0; index < chunk.length; index += 1) chunk[index] = (index * 31) & 0xff;
-    writeFileSync(path, Buffer.concat(Array.from({ length: 150 }, () => chunk)));
-    await page.locator("#file-input").setInputFiles(path);
-    await expect(page.locator("#summary")).toContainText("150.0 MB");
+/**
+ * Real folders dropped on the page, through Chromium's DevTools protocol (a script cannot make a DataTransfer with
+ * folders in it). @param {import("@playwright/test").Page} page @param {string[]} paths
+ */
+async function dropPaths(page, paths, selector = "#drop-zone") {
+  const client = await page.context().newCDPSession(page);
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await page.locator(selector).boundingBox());
+  const point = { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 40) };
+  const data = { items: [], files: paths, dragOperationsMask: 1 };
+  for (const type of ["dragEnter", "dragOver", "drop"]) {
+    await client.send("Input.dispatchDragEvent", { type, ...point, data });
+  }
+}
 
-    // While the ZIP is being made, the page keeps answering.
-    const downloading = download(page);
-    const responsive = await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          let longest = 0;
-          let last = performance.now();
-          const tick = () => {
-            const now = performance.now();
-            longest = Math.max(longest, now - last);
-            last = now;
-            if (document.getElementById("progress")?.hidden === false || longest > 1000) {
-              setTimeout(() => resolve(longest), 300);
-            } else {
-              requestAnimationFrame(tick);
-            }
-          };
-          requestAnimationFrame(tick);
-        })
-    );
-    const files = await downloading;
-    expect(responsive).toBeLessThan(500);
+test("a dropped folder is walked; an unreadable folder inside is skipped and named", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "folders can be dropped through Chromium's DevTools protocol only");
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-drop-"));
+  const locked = join(root, nfd("과제"), "locked");
+  try {
+    const top = join(root, nfd("과제"));
+    mkdirSync(join(top, nfd("1주차")), { recursive: true });
+    mkdirSync(join(top, ".Spotlight-V100"));
+    mkdirSync(locked);
+    writeFileSync(join(top, nfd("1주차"), nfd("보고서.hwp")), "hwp");
+    writeFileSync(join(top, "a:b.txt"), "colon");
+    writeFileSync(join(top, ".Spotlight-V100", "store.db"), "x");
+    writeFileSync(join(locked, "secret.txt"), "x");
+    chmodSync(locked, 0o000);
+    chmodSync(join(top, ".Spotlight-V100"), 0o000);
+
+    await dropPaths(page, [top]);
+    await expect(page.locator("#summary")).toContainText("이름 바뀜");
+    // The message names the folder as the disk spells it (NFD here).
+    await expect.poll(async () => (await page.locator("#messages").textContent())?.normalize("NFC")).toContain("과제/locked/");
+
+    const rows = await tableRows(page);
+    expect(rows.find((row) => row[0].startsWith(".Spotlight-V100"))?.[2]).toBe("제외: macOS 전용 파일");
+    const report = inspect((await download(page))["fixed-files.zip"]);
+    expect(report.entries.map((entry) => entry.name).sort()).toEqual(["과제/", "과제/1주차/", "과제/1주차/보고서.hwp", "과제/a_b.txt", "과제/locked/"].sort());
+  } finally {
+    chmodSync(locked, 0o755);
+    chmodSync(join(root, nfd("과제"), ".Spotlight-V100"), 0o755);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("files dropped on the table, outside the drop zone, are added too", async ({ page }) => {
+  await page.locator("#file-input").setInputFiles([file("first.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  await page.evaluate(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["x"], "second.txt"));
+    document.querySelector(".table-wrap")?.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator("#summary")).toContainText("파일 2개");
+});
+
+test("the same ZIP dropped twice is taken once", async ({ page }) => {
+  // From disk, so both picks see the same modification time, as two drops of one file do.
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-zip-"));
+  try {
+    const zip = join(root, "same.zip");
+    writeFileSync(zip, buildRawZip([{ name: Buffer.from("z.txt"), data: Buffer.from("z") }]));
+    await page.locator("#file-input").setInputFiles(zip);
+    await expect(page.locator("#summary")).toContainText("파일 1개");
+    await page.locator("#file-input").setInputFiles(zip);
+    await expect(page.locator("#summary")).toContainText("파일 1개");
+    const report = inspect((await download(page))["fixed-files.zip"]);
+    expect(report.entries.map((entry) => entry.name)).toEqual(["z.txt"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("after clearing, focus goes back to the file picker button", async ({ page }) => {
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await page.getByRole("button", { name: "비우기" }).click();
+  await expect(page.getByRole("button", { name: "파일 선택" })).toBeFocused();
+});
+
+/** A file of `megabytes` MB with an NFD name, in a new temporary folder. */
+function bigFile(megabytes) {
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-big-"));
+  const path = join(root, nfd("큰 파일.bin"));
+  const chunk = Buffer.alloc(1024 * 1024);
+  for (let index = 0; index < chunk.length; index += 1) chunk[index] = (index * 31) & 0xff;
+  writeFileSync(path, Buffer.concat(Array.from({ length: megabytes }, () => chunk)));
+  return { root, path };
+}
+
+test("a 300 MB file is zipped while the page keeps painting, even on a slow CPU", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "CPU throttling needs Chromium's DevTools protocol");
+  test.setTimeout(240_000);
+  const { root, path } = bigFile(300);
+  try {
+    await page.locator("#file-input").setInputFiles(path);
+    await expect(page.locator("#summary")).toContainText("300.0 MB");
+    const client = await page.context().newCDPSession(page);
+    await client.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+
+    // Frames are counted from the click until the button is no longer busy.
+    await page.evaluate(() => {
+      const button = /** @type {HTMLElement} */ (document.getElementById("download-zip"));
+      const stats = { longest: 0, frames: 0, progressSeen: false, done: false };
+      /** @type {any} */ (window).frameStats = stats;
+      let last = 0;
+      const tick = (now) => {
+        if (last) stats.longest = Math.max(stats.longest, now - last);
+        last = now;
+        stats.frames += 1;
+        stats.progressSeen ||= document.getElementById("progress")?.hidden === false;
+        if (stats.frames > 2 && !button.hasAttribute("aria-busy")) {
+          stats.done = true;
+          return;
+        }
+        requestAnimationFrame(tick);
+      };
+      button.addEventListener("click", () => requestAnimationFrame(tick), { once: true });
+    });
+    const files = await download(page);
+    await page.waitForFunction(() => /** @type {any} */ (window).frameStats.done);
+    const stats = await page.evaluate(() => /** @type {any} */ (window).frameStats);
+    await client.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+
+    expect(stats.progressSeen).toBe(true);
+    expect(stats.longest).toBeLessThan(250);
     const report = inspect(files["fixed-files.zip"]);
-    expect(report.entries.map((entry) => [entry.name, entry.uncompressedSize])).toEqual([["큰 파일.bin", 150 * 1024 * 1024]]);
+    expect(report.entries.map((entry) => [entry.name, entry.uncompressedSize])).toEqual([["큰 파일.bin", 300 * 1024 * 1024]]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("clearing while the ZIP is being made stops it and downloads nothing", async ({ page }) => {
+  const { root, path } = bigFile(20);
+  try {
+    await page.locator("#file-input").setInputFiles(path);
+    await expect(page.locator("#summary")).toContainText("20.0 MB");
+    let downloads = 0;
+    page.on("download", () => {
+      downloads += 1;
+    });
+    // Both clicks in one task: the archive has started, and 비우기 comes before it can finish.
+    const busyAtClear = await page.evaluate(() => {
+      document.getElementById("download-zip")?.click();
+      const busy = document.getElementById("download-zip")?.getAttribute("aria-busy");
+      document.getElementById("clear")?.click();
+      return busy;
+    });
+    expect(busyAtClear).toBe("true");
+    await expect(page.locator("#result")).toBeHidden();
+    await page.waitForTimeout(2000);
+    expect(downloads).toBe(0);
+    await expect(page.locator("#messages")).toBeHidden();
+    await expect(page.locator("#download-zip")).not.toHaveAttribute("aria-busy", "true");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("turning on CP949 while the ZIP is being made stops it; the next click gives both archives", async ({ page }) => {
+  const { root, path } = bigFile(20);
+  try {
+    await page.locator("#file-input").setInputFiles(path);
+    await expect(page.locator("#summary")).toContainText("20.0 MB");
+    let downloads = 0;
+    page.on("download", () => {
+      downloads += 1;
+    });
+    await page.evaluate(() => {
+      document.getElementById("download-zip")?.click();
+      document.getElementById("cp949-option")?.click();
+    });
+    await expect(page.locator("#messages")).toContainText("목록이 바뀌어서 ZIP 만들기를 멈췄어요");
+    expect(downloads).toBe(0);
+
+    // Pressed at once, while the CP949 table may still be loading: the archive must follow the new option.
+    const files = await download(page, 2);
+    expect(Object.keys(files).sort()).toEqual(["fixed-files-cp949.zip", "fixed-files.zip"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

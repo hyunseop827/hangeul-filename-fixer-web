@@ -347,6 +347,11 @@ const macMetadataNames = new Set([
   ".com.apple.timemachine.donotpresent"
 ]);
 
+/** True for the names of macOS metadata files and folders (which are left out, and need not be read). @param {string} name */
+export function isMacMetadataName(name) {
+  return macMetadataNames.has(name);
+}
+
 /**
  * Why each child of a folder is left out, or null. An AppleDouble file "._x" (resource fork and extended attributes
  * of "x", made on drives that cannot store them) is left out only next to its "x"; a "._" name of its own stays.

@@ -1,6 +1,6 @@
 // The tool page: drop or pick files, see the result table, download the fixed ZIP.
 import { makePlan } from "../lib/plan.js";
-import { createZip } from "../lib/zip-write.js";
+import { ZipReadFileError, createZip } from "../lib/zip-write.js";
 import { captureDrop, combineSources, sourcesFromInput } from "./collect.js";
 import { entryData, saveBlob } from "./download.js";
 import { formatSize } from "./labels.js";
@@ -37,33 +37,39 @@ const state = {
   rawMode: false,
   /** @type {import("../lib/plan.js").Plan | null} */
   plan: null,
-  building: false,
+  /** @type {AbortController | null} */
+  build: null,
+  /** Counts "비우기": reading that started before the last one is dropped. */
+  epoch: 0,
+  /** Counts refreshes: an older one that finishes late does not overwrite a newer plan. */
+  refreshId: 0,
+  /** @type {Promise<void> | null} the refresh in progress; a download waits for it */
+  refreshing: null,
   /** @type {Map<string, Blob>} */
   archives: new Map(),
   /** @type {Promise<typeof import("../lib/cp949.js")> | null} */
   cp949Module: null
 };
 
-// Dropping a file anywhere else on the page must not make the browser open it.
-for (const type of ["dragover", "drop"]) {
-  window.addEventListener(type, (event) => event.preventDefault());
-}
-
+// Files can be dropped anywhere on the page (once the table is long, the drop zone may be out of view); the browser
+// must never open them itself.
 let dragDepth = 0;
-ui.dropZone.addEventListener("dragenter", () => {
+window.addEventListener("dragover", (event) => event.preventDefault());
+window.addEventListener("dragenter", (event) => {
+  if (!event.dataTransfer?.types.includes("Files")) return;
   dragDepth += 1;
   ui.dropZone.classList.add("is-dragging");
 });
-ui.dropZone.addEventListener("dragleave", () => {
+window.addEventListener("dragleave", () => {
   dragDepth = Math.max(0, dragDepth - 1);
   if (dragDepth === 0) ui.dropZone.classList.remove("is-dragging");
 });
-ui.dropZone.addEventListener("drop", (event) => {
+window.addEventListener("drop", (event) => {
   event.preventDefault();
   dragDepth = 0;
   ui.dropZone.classList.remove("is-dragging");
-  if (event.dataTransfer) {
-    addSources(captureDrop(event.dataTransfer));
+  if (event.dataTransfer?.types.includes("Files")) {
+    void addSources(captureDrop(event.dataTransfer));
   }
 });
 
@@ -74,7 +80,7 @@ for (const input of [ui.fileInput, ui.folderInput]) {
     const files = [...(input.files ?? [])];
     input.value = "";
     if (files.length > 0) {
-      addSources(() => sourcesFromInput(files));
+      void addSources(() => sourcesFromInput(files));
     }
   });
 }
@@ -95,38 +101,58 @@ ui.rawMode.addEventListener("click", () => {
   render();
 });
 ui.clear.addEventListener("click", () => {
+  state.epoch += 1;
   state.sources = [];
   state.rawMode = false;
   ui.rawPanel.hidden = true;
   ui.rawMode.setAttribute("aria-expanded", "false");
   showMessages([]);
   void refresh();
+  // The button that had focus is now hidden; start again where files are picked.
+  ui.pickFiles.focus();
 });
 
 /** @param {() => Promise<import("./collect.js").Source[]>} read */
 async function addSources(read) {
-  ui.summary.textContent = "파일을 읽는 중…";
-  ui.result.hidden = false;
+  const epoch = state.epoch;
+  showMessages(["파일을 읽는 중…"]);
+  let sources;
   try {
-    const sources = await read();
-    state.sources.push(...sources);
-    showMessages(sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`));
+    sources = await read();
   } catch {
-    showMessages(["파일을 읽지 못했어요. 다시 넣어 주세요."]);
+    if (epoch === state.epoch) showMessages(["파일을 읽지 못했어요. 다시 넣어 주세요."]);
+    return;
   }
+  if (epoch !== state.epoch) {
+    return;
+  }
+  state.sources.push(...sources);
+  showMessages(sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`));
   await refresh();
 }
 
-async function refresh() {
-  const items = combineSources(state.sources);
-  let replaceNonCp949;
-  if (state.cp949) {
-    state.cp949Module ??= import("../lib/cp949.js");
-    replaceNonCp949 = (await state.cp949Module).replaceNonCp949;
-  }
-  state.plan = makePlan(items, { cp949: state.cp949, replaceNonCp949 });
-  state.archives.clear();
-  render();
+function refresh() {
+  const refreshId = ++state.refreshId;
+  // Whatever archive was being made is for the old list.
+  state.build?.abort();
+  const refreshing = (async () => {
+    let replaceNonCp949;
+    if (state.cp949) {
+      state.cp949Module ??= import("../lib/cp949.js");
+      replaceNonCp949 = (await state.cp949Module).replaceNonCp949;
+    }
+    if (refreshId !== state.refreshId) {
+      return;
+    }
+    state.plan = makePlan(combineSources(state.sources), { cp949: state.cp949, replaceNonCp949 });
+    state.archives.clear();
+    render();
+  })();
+  state.refreshing = refreshing;
+  void refreshing.finally(() => {
+    if (state.refreshing === refreshing) state.refreshing = null;
+  });
+  return refreshing;
 }
 
 function render() {
@@ -152,47 +178,61 @@ function render() {
 }
 
 async function downloadArchives() {
+  // A list or option that just changed may still be loading (the CP949 table); the download is for the new one.
+  while (state.refreshing) {
+    await state.refreshing;
+  }
   const plan = state.plan;
-  if (state.building || !plan) {
+  if (state.build || !plan) {
     return;
   }
-  state.building = true;
+  const build = new AbortController();
+  state.build = build;
   ui.download.disabled = true;
   ui.download.setAttribute("aria-busy", "true");
   const notes = [];
   try {
-    const archive = await buildArchive(plan, "utf8");
+    const archive = await buildArchive(plan, "utf8", build.signal);
+    // A list changed while the archive was being made gets no download of the old one.
+    build.signal.throwIfAborted();
     saveBlob(archive, "fixed-files.zip");
     notes.push(`fixed-files.zip을 받았어요 (${formatSize(archive.size)}).`);
     if (archive.size > gmailLimit) {
       notes.push("25MB가 넘어서 Gmail에 첨부하면 Google Drive 링크로 바뀝니다.");
     }
-    if (state.cp949 && plan.cp949Entries) {
-      const legacy = await buildArchive(plan, "cp949");
+    let legacy = null;
+    if (plan.cp949Entries) {
+      legacy = await buildArchive(plan, "cp949", build.signal);
+      build.signal.throwIfAborted();
       saveBlob(legacy, "fixed-files-cp949.zip");
       notes.push(`구형 Windows용 fixed-files-cp949.zip도 받았어요 (${formatSize(legacy.size)}).`);
     }
-    showMessages(notes, state.cp949 ? legacyRetryButton() : null);
+    showMessages(notes, legacy ? legacyRetryButton(legacy) : null);
   } catch (error) {
-    showMessages([buildErrorMessage(error)]);
+    // Stopped because the list was cleared: there is nothing to say.
+    const cleared = /** @type {{ name?: string }} */ (error)?.name === "AbortError" && !state.plan?.entries.length;
+    if (!cleared) showMessages([buildErrorMessage(error)]);
   } finally {
-    state.building = false;
-    ui.download.disabled = false;
+    if (state.build === build) {
+      state.build = null;
+    }
+    ui.download.disabled = !state.plan || state.plan.entries.length === 0;
     ui.download.removeAttribute("aria-busy");
     ui.progress.hidden = true;
   }
 }
 
-/** @param {import("../lib/plan.js").Plan} plan @param {"utf8" | "cp949"} encoding */
-async function buildArchive(plan, encoding) {
+/** @param {import("../lib/plan.js").Plan} plan @param {"utf8" | "cp949"} encoding @param {AbortSignal} signal */
+async function buildArchive(plan, encoding, signal) {
   const cached = state.archives.get(encoding);
-  if (cached) {
+  if (cached && state.plan === plan) {
     return cached;
   }
   const entries = encoding === "cp949" ? plan.cp949Entries ?? [] : plan.entries;
   let frame = 0;
   const archive = await createZip(entries, {
     encoding,
+    signal,
     onProgress: ({ doneBytes, totalBytes }) => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => showProgress(encoding, doneBytes, totalBytes));
@@ -214,13 +254,10 @@ function showProgress(encoding, done, total) {
   ui.progressText.textContent = `${encoding === "cp949" ? "구형 Windows용 ZIP" : "ZIP"} 만드는 중… ${percent}%`;
 }
 
-/** Some browsers ask before a page starts a second download; this lets the user get it by hand. */
-function legacyRetryButton() {
+/** Some browsers ask before a page starts a second download; this lets the user get it by hand. @param {Blob} legacy */
+function legacyRetryButton(legacy) {
   const button = element("button", { type: "button", class: "link" }, ["구형 Windows용 ZIP이 안 받아졌다면 다시 받기"]);
-  button.addEventListener("click", () => {
-    const legacy = state.archives.get("cp949");
-    if (legacy) saveBlob(legacy, "fixed-files-cp949.zip");
-  });
+  button.addEventListener("click", () => saveBlob(legacy, "fixed-files-cp949.zip"));
   return button;
 }
 
@@ -238,12 +275,12 @@ async function downloadOne(row) {
 
 /** @param {unknown} error */
 function buildErrorMessage(error) {
-  const name = /** @type {{ name?: string }} */ (error)?.name;
-  if (name === "NotReadableError" || name === "NotFoundError") {
-    return "파일을 읽지 못했어요. 넣은 뒤에 원본이 바뀌었거나 옮겨졌을 수 있어요. 비우고 다시 넣어 주세요.";
+  if (error instanceof ZipReadFileError) {
+    return `‘${error.entryName}’ 파일을 읽지 못했어요. 넣은 뒤에 원본이 바뀌었거나 옮겨졌거나 잠겼을 수 있어요. 비우고 다시 넣어 주세요.`;
   }
+  const name = /** @type {{ name?: string }} */ (error)?.name;
   if (name === "AbortError") {
-    return "ZIP 만들기를 멈췄어요.";
+    return "목록이 바뀌어서 ZIP 만들기를 멈췄어요. 다시 눌러 주세요.";
   }
   return "ZIP을 만들지 못했어요. 파일이 너무 크거나 브라우저 메모리가 모자랄 수 있어요. 파일을 나눠서 시도해 주세요.";
 }

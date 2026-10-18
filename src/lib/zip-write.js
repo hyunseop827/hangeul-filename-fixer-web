@@ -63,6 +63,15 @@ const staleExtraFields = new Set([0x0001, 0x7075, 0x6375]);
  * @property {(progress: { doneBytes: number, totalBytes: number }) => void} [onProgress]  while CRCs are computed
  */
 
+/** A file could not be read while the archive was made (moved, changed or locked after it was added). */
+export class ZipReadFileError extends Error {
+  /** @param {string} name @param {unknown} cause */
+  constructor(name, cause) {
+    super(`Could not read ${name}`, { cause });
+    this.entryName = name;
+  }
+}
+
 export class ZipNameError extends Error {
   /** @param {string} name */
   constructor(name) {
@@ -232,9 +241,22 @@ async function newFields(entry, isDirectory, reading) {
   const blob = isDirectory ? undefined : entry.blob ?? new Blob([]);
   const size = blob?.size ?? 0;
 
+  let crc = 0;
+  if (blob) {
+    try {
+      crc = await blobCrc32(blob, reading);
+    } catch (error) {
+      // Browsers report an unreadable file differently (NotReadableError, or a TypeError "network error").
+      if (/** @type {{ name?: string }} */ (error)?.name === "AbortError") {
+        throw error;
+      }
+      throw new ZipReadFileError(entry.name, error);
+    }
+  }
+
   return {
     data: blob,
-    crc32: blob ? await blobCrc32(blob, reading) : 0,
+    crc32: crc,
     compressedSize: size,
     uncompressedSize: size,
     method: 0,

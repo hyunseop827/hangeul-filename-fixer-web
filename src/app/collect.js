@@ -1,9 +1,14 @@
 // Turns what the user dropped or picked into sources for plan.js: plain files and folders (with their paths), and
 // ZIPs dropped on their own, whose entries are read instead of the ZIP file itself.
+import { isMacMetadataName } from "../lib/plan.js";
 
 /**
  * @typedef {import("../lib/plan.js").InputItem} InputItem
- * @typedef {{ kind: "files", items: InputItem[] } | { kind: "zip", name: string, items: InputItem[] } | { kind: "error", name: string, message: string }} Source
+ * @typedef {(
+ *   | { kind: "files", items: InputItem[] }
+ *   | { kind: "zip", name: string, size: number, lastModified: number, items: InputItem[] }
+ *   | { kind: "error", name: string, message: string }
+ * )} Source
  */
 
 const zipName = /\.zip$/i;
@@ -39,10 +44,18 @@ export function captureDrop(dataTransfer) {
   return async () => {
     /** @type {InputItem[]} */
     const items = [];
+    /** @type {string[]} */
+    const skipped = [];
     for (const folder of folders) {
-      await walkDirectory(folder, items);
+      await walkDirectory(folder, items, skipped);
     }
-    return sourcesFrom(files, items);
+    const sources = await sourcesFrom(files, items);
+    if (skipped.length > 0) {
+      const shown = skipped.slice(0, 5).join(", ");
+      const more = skipped.length > 5 ? ` 외 ${skipped.length - 5}개` : "";
+      sources.push({ kind: "error", name: "읽지 못한 항목", message: `${shown}${more} (권한이 없거나 잠겨 있어 빼고 넣었습니다)` });
+    }
+    return sources;
   };
 }
 
@@ -78,7 +91,7 @@ async function sourcesFrom(topFiles, items) {
     }
     try {
       const { readZip } = await import("../lib/zip-read.js");
-      sources.push({ kind: "zip", name: file.name, items: await readZip(file) });
+      sources.push({ kind: "zip", name: file.name, size: file.size, lastModified: file.lastModified, items: await readZip(file) });
     } catch (error) {
       // Not a ZIP after all, or one that cannot be read: it goes in as a file, and the user is told.
       plain.push(fileItem(file, [file.name]));
@@ -99,7 +112,16 @@ async function sourcesFrom(topFiles, items) {
  * @returns {InputItem[]}
  */
 export function combineSources(sources) {
-  const content = sources.filter((source) => source.kind !== "error");
+  // The same ZIP dropped twice is taken once.
+  const zips = new Set();
+  const content = sources.filter((source) => {
+    if (source.kind === "error") return false;
+    if (source.kind !== "zip") return true;
+    const key = `${source.name}\u0000${source.size}\u0000${source.lastModified}`;
+    if (zips.has(key)) return false;
+    zips.add(key);
+    return true;
+  });
   /** @type {InputItem[]} */
   const items = [];
   const seen = new Set();
@@ -127,24 +149,42 @@ function fileItem(file, path) {
   return { path, blob: file, size: file.size, lastModified: file.lastModified };
 }
 
-/** @param {FileSystemDirectoryEntry} directory @param {InputItem[]} items */
-async function walkDirectory(directory, items) {
+/**
+ * Adds a dropped folder and everything in it. An entry that cannot be read (no permission, locked by the system) is
+ * skipped and named in `skipped`; the rest still goes in. macOS metadata folders are listed but not read: they are
+ * left out anyway, and on USB drives they are often unreadable.
+ * @param {FileSystemDirectoryEntry} directory @param {InputItem[]} items @param {string[]} skipped
+ */
+async function walkDirectory(directory, items, skipped) {
   const path = directory.fullPath.split("/").filter(Boolean);
   items.push({ path, isDirectory: true });
+  if (isMacMetadataName(directory.name)) {
+    return;
+  }
 
   const reader = directory.createReader();
   for (;;) {
     // readEntries gives at most 100 entries per call in Chrome; an empty batch means the end.
-    const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+    let batch;
+    try {
+      batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+    } catch {
+      skipped.push(`${path.join("/")}/`);
+      return;
+    }
     if (batch.length === 0) {
       return;
     }
     for (const entry of batch) {
       if (entry.isDirectory) {
-        await walkDirectory(/** @type {FileSystemDirectoryEntry} */ (entry), items);
-      } else {
-        const file = await fileOf(/** @type {FileSystemFileEntry} */ (entry));
-        items.push(fileItem(file, entry.fullPath.split("/").filter(Boolean)));
+        await walkDirectory(/** @type {FileSystemDirectoryEntry} */ (entry), items, skipped);
+        continue;
+      }
+      const entryPath = entry.fullPath.split("/").filter(Boolean);
+      try {
+        items.push(fileItem(await fileOf(/** @type {FileSystemFileEntry} */ (entry)), entryPath));
+      } catch {
+        skipped.push(entryPath.join("/"));
       }
     }
   }

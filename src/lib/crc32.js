@@ -47,13 +47,16 @@ export function crc32(data, crc = 0) {
 }
 
 /**
- * The CRC-32 of a Blob or File, read as a stream so the file is never held in memory.
+ * The CRC-32 of a Blob or File, read as a stream so the file is never held in memory. It gives the event loop a
+ * turn about every 16 ms: stream reads of a local file resolve at once, and without a break the page would not
+ * repaint (or show progress) until a large file is done.
  * @param {Blob} blob
  * @param {{ onBytes?: (count: number) => void, signal?: AbortSignal }} [options]
  */
 export async function blobCrc32(blob, { onBytes, signal } = {}) {
   const reader = blob.stream().getReader();
   let crc = 0;
+  let sliceStart = performance.now();
 
   try {
     for (;;) {
@@ -64,9 +67,33 @@ export async function blobCrc32(blob, { onBytes, signal } = {}) {
       }
       crc = crc32(value, crc);
       onBytes?.(value.length);
+      if (performance.now() - sliceStart > 16) {
+        await yieldToEventLoop();
+        sliceStart = performance.now();
+      }
     }
   } catch (error) {
     await reader.cancel().catch(() => {});
     throw error;
   }
+}
+
+/**
+ * A macrotask break that lets the browser render. A message-channel task is used rather than setTimeout, which
+ * background tabs slow to once a second.
+ * @returns {Promise<void>}
+ */
+function yieldToEventLoop() {
+  const scheduler = /** @type {{ scheduler?: { yield?: () => Promise<void> } }} */ (globalThis).scheduler;
+  if (typeof scheduler?.yield === "function") {
+    return scheduler.yield();
+  }
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
 }

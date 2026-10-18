@@ -4,7 +4,8 @@
 //   npm run build
 //
 // - site/pages/**/*.html are page bodies. Each starts with a JSON block between "---" lines (title, description,
-//   script) and is wrapped in the layout below. site/pages/index.html becomes /, site/pages/why/index.html /why/.
+//   script) and is wrapped in the layout below. site/pages/index.html becomes /, site/pages/why/index.html and
+//   site/pages/why.html both become /why/ (two files for one address fail the build).
 // - src/lib and src/app are copied to /assets/js/, site/styles to /assets/, site/public as it is (_headers,
 //   favicon). The page script's static imports are listed as modulepreload links, so they load in parallel. There is
 //   no web font: Korean system fonts render at once, and a Korean web font would delay the first paint by seconds on
@@ -30,6 +31,13 @@ cpSync(join(site, "public"), dist, { recursive: true });
 
 const pages = listFiles(join(site, "pages")).filter((file) => file.endsWith(".html"));
 const written = pages.map((file) => buildPage(file));
+const addresses = new Map();
+for (const [index, { path }] of written.entries()) {
+  if (addresses.has(path)) {
+    throw new Error(`${relative(root, pages[index])} and ${relative(root, addresses.get(path))} are both ${path}`);
+  }
+  addresses.set(path, pages[index]);
+}
 checkLinks(written);
 console.log(`Built ${written.length} page(s) into ${relative(root, dist)}/`);
 
@@ -43,7 +51,12 @@ function buildPage(file) {
   /** @type {{ title: string, description: string, script?: string, wide?: boolean }} */
   const meta = JSON.parse(match[1]);
   const body = source.slice(match[0].length);
-  const path = `/${relative(join(site, "pages"), dirname(file)).split(sep).filter(Boolean).join("/")}`.replace(/\/?$/, "/");
+  const segments = relative(join(site, "pages"), file).split(sep);
+  const last = /** @type {string} */ (segments.pop()).replace(/\.html$/, "");
+  if (last !== "index") {
+    segments.push(last);
+  }
+  const path = `/${segments.map((segment) => `${segment}/`).join("")}`;
 
   const html = layout({ ...meta, path, body });
   const target = join(dist, ...path.split("/").filter(Boolean), "index.html");
@@ -104,7 +117,12 @@ function moduleTags(script) {
 function checkLinks(written) {
   const missing = [];
   for (const { path, html } of written) {
-    for (const [, href] of html.matchAll(/\s(?:href|src)="(\/[^"#?]*)/g)) {
+    for (const [, , link] of html.matchAll(/\s(?:href|src)=(["'])(.*?)\1/g)) {
+      // Other sites, mail links and in-page anchors are not checked; everything else is resolved against the page.
+      if (/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(link) || link === "") {
+        continue;
+      }
+      const href = decodeURIComponent(new URL(link, `https://site.invalid${path}`).pathname);
       const file = href.endsWith("/") ? join(dist, href, "index.html") : join(dist, href);
       if (existsSync(file)) {
         continue;
