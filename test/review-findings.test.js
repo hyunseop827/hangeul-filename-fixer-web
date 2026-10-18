@@ -121,6 +121,11 @@ describe("ZIP reading edge cases (correctness 2, 3, 5, 7; macOS 1, 3, 7)", () =>
     ]);
     const plan = makePlan(await readZip(new Blob([archive])));
     assert.deepEqual(plan.entries.map((entry) => entry.name), ["자료/", "자료/a.txt", "자료/b.txt"]);
+    // The archive is written too (a folder with the flag used to stop the writer).
+    const result = inspectZip(await bytesOf(await createZip(plan.entries)));
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.entries[0].flags & 1, 0);
+    assert.deepEqual(inspectZip(await bytesOf(await createZip(plan.entries, { encoding: "cp949" })), { encoding: "cp949" }).errors, []);
   });
 
   test("ZIP64 with data in front of the archive", async () => {
@@ -232,7 +237,7 @@ describe("the planner (correctness 8, 9, 10; macOS 2, 4, 5; Windows 2, 5)", () =
   });
 
   test("a repaired name says so", () => {
-    const plan = makePlan([{ path: ["과제.hwp"], blob: new Blob([]), decodedName: { name: "과제.hwp", encoding: "utf8-flag", repaired: "latin1-cp949" } }]);
+    const plan = makePlan([{ path: ["과제.hwp"], blob: new Blob([]), pathInfo: [{ encoding: "utf8-flag", repaired: "latin1-cp949" }] }]);
     assert.deepEqual(plan.rows[0].reasons, [{ code: "repaired", how: "latin1-cp949" }]);
   });
 
@@ -303,5 +308,81 @@ describe("the CP949 archive says it was made on MS-DOS (Windows 1)", () => {
   test("the inspector refuses a Unix-made CP949 entry", () => {
     const archive = buildRawZip([{ name: cp949("한글.txt"), versionMadeBy: unixHost }]);
     assert.match(inspectZip(archive, { encoding: "cp949" }).errors.join("\n"), /made on MS-DOS/);
+  });
+});
+
+describe("second review: the fixes themselves", () => {
+  const ntfsHost = (11 << 8) | 20;
+
+  test("one Mac-added file does not change how the Windows entries are read", async () => {
+    // Made on Windows (all names valid in both encodings), then `zip -u` on a Mac added an NFD UTF-8 name.
+    const archive = buildRawZip([
+      { name: cp949("캡처.png"), versionMadeBy: dosHost },
+      { name: cp949("책.pdf"), versionMadeBy: dosHost },
+      { name: utf8(decomposed("메모.txt")), versionMadeBy: unixHost }
+    ]);
+    assert.deepEqual(pathsOf(await readZip(new Blob([archive]))), ["캡처.png", "책.pdf", decomposed("메모.txt")]);
+  });
+
+  test("host 11 is NTFS (Info-ZIP, 7-Zip): code page names, backslash folders, DOS attributes", async () => {
+    const archive = buildRawZip([
+      { name: cp949("e책.pdf"), versionMadeBy: ntfsHost, externalAttributes: 0x21 },
+      { name: cp949("과제\\보고서.hwp"), versionMadeBy: ntfsHost, externalAttributes: 0x22 }
+    ]);
+    const items = await readZip(new Blob([archive]));
+    assert.deepEqual(items.map((item) => item.path), [["e책.pdf"], ["과제", "보고서.hwp"]]);
+
+    const plan = makePlan(items, { cp949: true, replaceNonCp949 });
+    const result = inspectZip(await bytesOf(await createZip(/** @type {any[]} */ (plan.cp949Entries), { encoding: "cp949" })), { encoding: "cp949" });
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.entries.map((entry) => [entry.name, entry.externalAttributes]), [
+      ["e책.pdf", 0x21],
+      ["과제/", 0x10],
+      ["과제/보고서.hwp", 0x22]
+    ]);
+  });
+
+  test("reasons belong to each name, not to the whole path", async () => {
+    const archive = buildRawZip([
+      { name: cp949("docs/캡처.png"), versionMadeBy: dosHost },
+      { name: cp949("자료/readme.txt"), versionMadeBy: dosHost }
+    ]);
+    const reasons = Object.fromEntries(makePlan(await readZip(new Blob([archive]))).rows.map((row) => [row.fixedPath, row.reasons.map((reason) => reason.code)]));
+    assert.deepEqual(reasons, { docs: [], "docs/캡처.png": ["encoding"], 자료: ["encoding"], "자료/readme.txt": [] });
+  });
+
+  test("a folder named by entries read in two encodings reports the change in either order", async () => {
+    const flagged = { name: utf8("자료/a.txt"), flags: 0x800, versionMadeBy: unixHost };
+    const legacy = { name: cp949("자료/b.txt"), versionMadeBy: dosHost };
+    for (const entries of [[flagged, legacy], [legacy, flagged]]) {
+      const rows = makePlan(await readZip(new Blob([buildRawZip(entries)]))).rows;
+      assert.deepEqual(rows.find((row) => row.fixedPath === "자료")?.reasons, [{ code: "encoding", from: "cp949" }]);
+    }
+  });
+
+  test("a garbled file inside a correctly named Korean folder is put back", async () => {
+    const garbled = String.fromCharCode(...cp949("과제 보고서.hwp"));
+    const archive = buildRawZip([{ name: utf8(`자료/${garbled}`), flags: 0x800 }]);
+    const items = await readZip(new Blob([archive]));
+    assert.deepEqual(items[0].path, ["자료", "과제 보고서.hwp"]);
+    assert.deepEqual(items[0].pathInfo, [
+      { encoding: "utf8-flag", repaired: null },
+      { encoding: "utf8-flag", repaired: "latin1-cp949" }
+    ]);
+    const rows = makePlan(items).rows;
+    assert.deepEqual(rows.map((row) => row.reasons), [[], [{ code: "repaired", how: "latin1-cp949" }]]);
+  });
+
+  test("ZIP64 whose end record carries extensible data, with data in front of the archive", async () => {
+    const zip64 = await bytesOf(await createZip([{ name: "a.txt", blob: new Blob(["a"]), lastModified: 0 }], { zip64: "always" }));
+    const locator = zip64.length - 22 - 20;
+    const record = locator - 56;
+    const extended = new Uint8Array([...zip64.subarray(0, locator), ...new Uint8Array(16).fill(9), ...zip64.subarray(locator)]);
+    const view = new DataView(extended.buffer);
+    view.setUint32(record + 4, 44 + 16, true);
+    view.setUint32(record + 8, 0, true);
+    assert.deepEqual(pathsOf(await readZip(new Blob([extended]))), ["a.txt"]);
+    const prefixed = new Uint8Array([...new Uint8Array(300).fill(7), ...extended]);
+    assert.deepEqual(pathsOf(await readZip(new Blob([prefixed]))), ["a.txt"]);
   });
 });

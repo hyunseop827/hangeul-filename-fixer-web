@@ -43,6 +43,53 @@ export function decodeEntryName(bytes, flags, extra, { ambiguous = "guess" } = {
 }
 
 /**
+ * @typedef {{ encoding: NameEncoding, repaired: Repair | null }} SegmentInfo
+ *   how one path segment was read: "ascii" when the segment is ASCII (its bytes are the same in every encoding)
+ */
+
+/**
+ * Decodes an entry name into path segments and repairs each segment on its own, so a garbled file name inside a
+ * correctly named folder is still put back.
+ * @param {Uint8Array} bytes @param {number} flags @param {Uint8Array} extra
+ * @param {{ ambiguous?: Ambiguous, backslashSeparates?: boolean }} [options]
+ *   backslashSeparates: archives made on Windows may use "\" between folders; elsewhere it is part of a name
+ * @returns {{ decodedName: DecodedName, path: string[], pathInfo: SegmentInfo[], endsWithSeparator: boolean }}
+ */
+export function decodeEntryPath(bytes, flags, extra, { ambiguous = "guess", backslashSeparates = false } = {}) {
+  const { name, encoding } = decodeBytes(bytes, flags, extra, ambiguous);
+  const separator = backslashSeparates ? /[/\\]/ : /\//;
+  const endsWithSeparator = backslashSeparates ? /[/\\]$/.test(name) : name.endsWith("/");
+
+  /** @type {string[]} */
+  const path = [];
+  /** @type {SegmentInfo[]} */
+  const pathInfo = [];
+  /** @type {Repair | null} */
+  let firstRepair = null;
+  for (const segment of name.split(separator)) {
+    if (segment === "" || segment === "." || segment === "..") {
+      continue;
+    }
+    const repaired = repairGarbledName(segment);
+    path.push(repaired ? repaired.name : segment);
+    pathInfo.push({ encoding: isAscii(segment) ? "ascii" : encoding, repaired: repaired ? repaired.how : null });
+    firstRepair ??= repaired ? repaired.how : null;
+  }
+
+  return {
+    decodedName: { name: path.join("/") + (endsWithSeparator ? "/" : ""), encoding, repaired: firstRepair },
+    path,
+    pathInfo,
+    endsWithSeparator
+  };
+}
+
+/** @param {string} text */
+function isAscii(text) {
+  return [...text].every((character) => character.charCodeAt(0) < 0x80);
+}
+
+/**
  * Which encodings an unflagged, non-ASCII name is valid in, for deciding a whole archive (readZip).
  * @param {Uint8Array} bytes @param {number} flags @param {Uint8Array} extra
  * @returns {{ utf8: boolean, cp949: boolean } | null} null when the name says its encoding or is ASCII

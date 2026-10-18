@@ -26,6 +26,7 @@ export const windowsNameLimit = 255;
  * @property {Blob} [blob]                   a new file's data
  * @property {import("./zip-write.js").RawZipData} [raw]   an entry of a dropped ZIP
  * @property {import("./zip-names.js").DecodedName} [decodedName]
+ * @property {import("./zip-names.js").SegmentInfo[]} [pathInfo]   for ZIP entries: how each segment of `path` was read
  * @property {boolean} [isSymlink]
  * @property {"encrypted" | "corrupt" | null} [error]
  */
@@ -78,7 +79,8 @@ export const windowsNameLimit = 255;
  * @property {boolean} isDirectory
  * @property {boolean} implicit
  * @property {InputItem | null} item
- * @property {InputItem | null} impliedBy  for an implicit folder, the first item inside it (its name was read with it)
+ * @property {InputItem | null} impliedBy  for an implicit folder, the first item inside it
+ * @property {import("./zip-names.js").SegmentInfo | null} nameInfo  how this name was read from a ZIP
  * @property {Node[]} children
  * @property {Map<string, Node>} folders   child folders by original name, to merge repeated paths
  */
@@ -102,16 +104,19 @@ export function makePlan(items, { cp949 = false, replaceNonCp949, now = Date.now
       continue;
     }
     let parent = root;
-    for (const segment of item.path.slice(0, -1)) {
-      parent = folderNode(parent, segment, item);
-    }
+    item.path.slice(0, -1).forEach((segment, index) => {
+      parent = folderNode(parent, segment, item, item.pathInfo?.[index] ?? null);
+    });
     const name = /** @type {string} */ (item.path.at(-1));
+    const nameInfo = item.pathInfo?.at(-1) ?? null;
     if (item.isDirectory) {
-      const folder = folderNode(parent, name, item);
+      const folder = folderNode(parent, name, item, nameInfo);
       folder.implicit = false;
       folder.item = item;
     } else {
-      parent.children.push(makeNode(name, false, false, item));
+      const node = makeNode(name, false, false, item);
+      node.nameInfo = nameInfo;
+      parent.children.push(node);
     }
   }
 
@@ -168,11 +173,11 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
     }
     // A name from a ZIP that was CP949, or UTF-8 without the flag, is written as flagged UTF-8 even when it reads the
     // same: the bytes, and what an old Windows shows, change.
-    if (decodedName?.repaired) {
-      reasons.push({ code: "repaired", how: decodedName.repaired });
+    if (child.nameInfo?.repaired) {
+      reasons.push({ code: "repaired", how: child.nameInfo.repaired });
     }
-    if (decodedName && decodedName.encoding !== "utf8-flag" && decodedName.encoding !== "ascii") {
-      reasons.push({ code: "encoding", from: decodedName.encoding });
+    if (child.nameInfo && changesEncoding(child.nameInfo)) {
+      reasons.push({ code: "encoding", from: child.nameInfo.encoding });
     }
     if (name.number > 1) {
       reasons.push({ code: "collision", number: name.number });
@@ -396,11 +401,16 @@ function toWellFormed(text) {
 
 /** @param {string} name @param {boolean} isDirectory @param {boolean} implicit @param {InputItem | null} item @returns {Node} */
 function makeNode(name, isDirectory, implicit, item) {
-  return { originalName: name, isDirectory, implicit, item, impliedBy: null, children: [], folders: new Map() };
+  return { originalName: name, isDirectory, implicit, item, impliedBy: null, nameInfo: null, children: [], folders: new Map() };
 }
 
-/** @param {Node} parent @param {string} name @param {InputItem} item the item whose path names this folder */
-function folderNode(parent, name, item) {
+/**
+ * The folder `name` in `parent`, made when it is first named. Several ZIP entries can name one folder, read in
+ * different encodings; a reading that changes the name's bytes is kept over one that does not, whatever the order.
+ * @param {Node} parent @param {string} name @param {InputItem} item the item whose path names this folder
+ * @param {import("./zip-names.js").SegmentInfo | null} nameInfo how that item's path spelled the name
+ */
+function folderNode(parent, name, item, nameInfo) {
   let folder = parent.folders.get(name);
   if (!folder) {
     folder = makeNode(name, true, true, null);
@@ -408,7 +418,20 @@ function folderNode(parent, name, item) {
     parent.folders.set(name, folder);
     parent.children.push(folder);
   }
+  if (nameInfo && (!folder.nameInfo || (!changesName(folder.nameInfo) && changesName(nameInfo)))) {
+    folder.nameInfo = nameInfo;
+  }
   return folder;
+}
+
+/** @param {import("./zip-names.js").SegmentInfo} info */
+function changesEncoding(info) {
+  return info.encoding !== "utf8-flag" && info.encoding !== "ascii";
+}
+
+/** @param {import("./zip-names.js").SegmentInfo} info */
+function changesName(info) {
+  return info.repaired !== null || changesEncoding(info);
 }
 
 /** @param {string} directory @param {string} name */

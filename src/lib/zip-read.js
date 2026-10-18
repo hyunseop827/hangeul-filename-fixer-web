@@ -1,13 +1,16 @@
 // Lists the entries of a dropped ZIP without decompressing anything: the central directory and each local header are
 // read with Blob.slice, so even a large archive costs only a few small reads per entry. The compressed data is later
 // copied as it is into the new archive (see zip-write.js).
-import { decodeEntryName, possibleEncodings } from "./zip-names.js";
+import { decodeEntryPath, possibleEncodings } from "./zip-names.js";
 
 const max16 = 0xffff;
 const max32 = 0xffffffff;
 
-/** "Version made by" hosts that are DOS or Windows: their names may use a backslash as a separator, and a code page. */
-const windowsHosts = new Set([0, 6, 10, 14]);
+/**
+ * "Version made by" hosts that are DOS or Windows: their names may use a backslash as a separator, and a code page.
+ * NTFS is 10 in PKWARE's list and 11 in Info-ZIP's and 7-Zip's (where 10 is TOPS-20), so both count.
+ */
+export const windowsHosts = new Set([0, 6, 10, 11, 14]);
 /** Unix and macOS, where a backslash is an ordinary character of a name and names are UTF-8. */
 const unixHosts = new Set([3, 19]);
 
@@ -28,6 +31,7 @@ export class ZipReadError extends Error {
  * @property {number | undefined} lastModified
  * @property {import("./zip-write.js").RawZipData} raw
  * @property {import("./zip-names.js").DecodedName} decodedName
+ * @property {import("./zip-names.js").SegmentInfo[]} pathInfo   how each segment of `path` was read
  * @property {"encrypted" | "corrupt" | null} error   files only; a folder has no data to lose
  */
 
@@ -40,27 +44,36 @@ export async function readZip(archive) {
   const central = await bytesAt(archive, centralOffset, centralSize);
   const records = parseCentralDirectory(central, entryCount);
 
-  // Unflagged names that are valid UTF-8 and valid CP949 are read the way the rest of the archive is: one name that
-  // can only be CP949 (or only UTF-8) settles it. Failing that, the system that made the entry decides.
-  let onlyCp949 = 0;
-  let onlyUtf8 = 0;
+  // Unflagged names that are valid UTF-8 and valid CP949 are read the way the other entries from the same system are:
+  // one name that can only be CP949 (or only UTF-8) settles it for that system. (An archive made on Windows and
+  // added to on a Mac has two.) Failing that, the system itself decides.
+  /** @type {Map<number, { cp949: number, utf8: number }>} */
+  const votes = new Map();
   for (const record of records) {
     const possible = possibleEncodings(record.nameBytes, record.flags, record.centralExtra);
-    if (possible?.cp949 && !possible.utf8) onlyCp949 += 1;
-    if (possible?.utf8 && !possible.cp949) onlyUtf8 += 1;
+    if (!possible || possible.cp949 === possible.utf8) {
+      continue;
+    }
+    const host = record.versionMadeBy >> 8;
+    const vote = votes.get(host) ?? { cp949: 0, utf8: 0 };
+    vote[possible.cp949 ? "cp949" : "utf8"] += 1;
+    votes.set(host, vote);
   }
-  const archiveEncoding = onlyCp949 > 0 && onlyUtf8 === 0 ? "cp949" : onlyUtf8 > 0 && onlyCp949 === 0 ? "utf8" : null;
 
   /** @type {ZipItem[]} */
   const items = [];
   for (const record of records) {
     const host = record.versionMadeBy >> 8;
-    const ambiguous = archiveEncoding ?? (windowsHosts.has(host) ? "cp949" : unixHosts.has(host) ? "utf8" : "guess");
-    const decodedName = decodeEntryName(record.nameBytes, record.flags, record.centralExtra, { ambiguous });
-    const separator = windowsHosts.has(host) ? /[/\\]/ : /\//;
+    const vote = votes.get(host);
+    const decided = vote && vote.cp949 > 0 && vote.utf8 === 0 ? "cp949" : vote && vote.utf8 > 0 && vote.cp949 === 0 ? "utf8" : null;
+    const ambiguous = decided ?? (windowsHosts.has(host) ? "cp949" : unixHosts.has(host) ? "utf8" : "guess");
+    const { decodedName, path, pathInfo, endsWithSeparator } = decodeEntryPath(record.nameBytes, record.flags, record.centralExtra, {
+      ambiguous,
+      backslashSeparates: windowsHosts.has(host)
+    });
     const unixMode = unixHosts.has(host) ? record.externalAttributes >>> 16 : 0;
     const isDirectory =
-      (windowsHosts.has(host) ? /[/\\]$/ : /\/$/).test(decodedName.name) ||
+      endsWithSeparator ||
       (unixMode & 0o170000) === 0o040000 ||
       (record.uncompressedSize === 0 && (record.externalAttributes & 0x10) !== 0);
 
@@ -101,7 +114,8 @@ export async function readZip(archive) {
     }
 
     items.push({
-      path: decodedName.name.split(separator).filter((segment) => segment !== "" && segment !== "." && segment !== ".."),
+      path,
+      pathInfo,
       isDirectory,
       isSymlink: !isDirectory && (unixMode & 0o170000) === 0o120000,
       size: record.uncompressedSize,
@@ -222,8 +236,15 @@ async function readEnd(archive) {
     let recordOffset = readUint64(view, locatorPosition + 8);
     let record = await bytesAt(archive, recordOffset, 56);
     if (!hasSignature(record, 0x06064b50)) {
-      recordOffset = tailStart + locatorPosition - 56;
-      record = recordOffset >= 0 ? await bytesAt(archive, recordOffset, 56) : new Uint8Array(0);
+      // Found by its signature and its size, which runs up to the locator (the record may carry extensible data).
+      for (let position = locatorPosition - 56; position >= 0; position -= 1) {
+        const size = view.getUint32(position + 4, true) + view.getUint32(position + 8, true) * 0x100000000;
+        if (view.getUint32(position, true) === 0x06064b50 && position + 12 + size === locatorPosition) {
+          recordOffset = tailStart + position;
+          record = await bytesAt(archive, recordOffset, 56);
+          break;
+        }
+      }
     }
     if (record.length < 56 || !hasSignature(record, 0x06064b50)) {
       throw new ZipReadError("corrupt", "The ZIP64 end record is missing");

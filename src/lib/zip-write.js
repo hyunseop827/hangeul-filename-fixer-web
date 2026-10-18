@@ -22,8 +22,8 @@ const directoryMode = 0o040755;
 const dosReadOnlyAttribute = 0x01;
 const dosDirectoryAttribute = 0x10;
 const dosArchiveAttribute = 0x20;
-/** "Version made by" hosts whose external attributes are DOS attributes. */
-const dosHosts = new Set([0, 6, 10, 14]);
+/** "Version made by" hosts whose external attributes are DOS attributes (11 is NTFS for Info-ZIP and 7-Zip). */
+const dosHosts = new Set([0, 6, 10, 11, 14]);
 
 /** Extra fields that describe the old name or the old layout, and so are not copied. */
 const staleExtraFields = new Set([0x0001, 0x7075, 0x6375]);
@@ -255,7 +255,8 @@ async function newFields(entry, isDirectory, reading) {
  * @param {boolean} isDirectory
  */
 function rawFields(raw, isDirectory) {
-  if (raw.flags & 1) {
+  // A folder has no data to decrypt, so an encryption flag on one does not matter.
+  if (raw.flags & 1 && !isDirectory) {
     throw new Error("Encrypted entries cannot be copied");
   }
 
