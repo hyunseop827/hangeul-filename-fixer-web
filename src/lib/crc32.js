@@ -79,15 +79,12 @@ export async function blobCrc32(blob, { onBytes, signal } = {}) {
 }
 
 /**
- * A macrotask break that lets the browser render. A message-channel task is used rather than setTimeout, which
- * background tabs slow to once a second.
+ * A macrotask break that lets the browser render and run other tasks. A message-channel task is used: setTimeout is
+ * slowed to once a second in background tabs, and scheduler.yield() resumes ahead of other tasks, which in Chromium
+ * left the page at about 8 frames a second during a build.
  * @returns {Promise<void>}
  */
 function yieldToEventLoop() {
-  const scheduler = /** @type {{ scheduler?: { yield?: () => Promise<void> } }} */ (globalThis).scheduler;
-  if (typeof scheduler?.yield === "function") {
-    return scheduler.yield();
-  }
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {

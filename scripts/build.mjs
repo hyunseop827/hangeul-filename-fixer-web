@@ -122,7 +122,13 @@ function checkLinks(written) {
       if (/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(link) || link === "") {
         continue;
       }
-      const href = decodeURIComponent(new URL(link, `https://site.invalid${path}`).pathname);
+      let href;
+      try {
+        href = decodeURIComponent(new URL(link, `https://site.invalid${path}`).pathname);
+      } catch {
+        missing.push(`${path} → ${link} (malformed)`);
+        continue;
+      }
       const file = href.endsWith("/") ? join(dist, href, "index.html") : join(dist, href);
       if (existsSync(file)) {
         continue;

@@ -269,6 +269,8 @@ test("a dropped folder is walked; an unreadable folder inside is skipped and nam
     writeFileSync(join(top, "a:b.txt"), "colon");
     writeFileSync(join(top, ".Spotlight-V100", "store.db"), "x");
     writeFileSync(join(locked, "secret.txt"), "x");
+    writeFileSync(join(top, "no-permission.txt"), "x");
+    chmodSync(join(top, "no-permission.txt"), 0o000);
     chmodSync(locked, 0o000);
     chmodSync(join(top, ".Spotlight-V100"), 0o000);
 
@@ -276,12 +278,15 @@ test("a dropped folder is walked; an unreadable folder inside is skipped and nam
     await expect(page.locator("#summary")).toContainText("이름 바뀜");
     // The message names the folder as the disk spells it (NFD here).
     await expect.poll(async () => (await page.locator("#messages").textContent())?.normalize("NFC")).toContain("과제/locked/");
+    // A file the browser lists but cannot read is left out at once, not when the ZIP is made.
+    await expect(page.locator("#messages")).toContainText("no-permission.txt");
 
     const rows = await tableRows(page);
     expect(rows.find((row) => row[0].startsWith(".Spotlight-V100"))?.[2]).toBe("제외: macOS 전용 파일");
     const report = inspect((await download(page))["fixed-files.zip"]);
     expect(report.entries.map((entry) => entry.name).sort()).toEqual(["과제/", "과제/1주차/", "과제/1주차/보고서.hwp", "과제/a_b.txt", "과제/locked/"].sort());
   } finally {
+    chmodSync(join(root, nfd("과제"), "no-permission.txt"), 0o644);
     chmodSync(locked, 0o755);
     chmodSync(join(root, nfd("과제"), ".Spotlight-V100"), 0o755);
     rmSync(root, { recursive: true, force: true });
@@ -417,6 +422,9 @@ test("turning on CP949 while the ZIP is being made stops it; the next click give
     });
     await expect(page.locator("#messages")).toContainText("목록이 바뀌어서 ZIP 만들기를 멈췄어요");
     expect(downloads).toBe(0);
+    // No progress bar is left behind by the stopped build.
+    await page.waitForTimeout(200);
+    await expect(page.locator("#progress")).toBeHidden();
 
     // Pressed at once, while the CP949 table may still be loading: the archive must follow the new option.
     const files = await download(page, 2);
@@ -424,4 +432,23 @@ test("turning on CP949 while the ZIP is being made stops it; the next click give
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("pressing 받기 while the CP949 table loads, then 비우기, downloads nothing", async ({ page }) => {
+  await page.route("**/cp949.js", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.locator("#file-input").setInputFiles([file(nfd("과제.hwp"))]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  let downloads = 0;
+  page.on("download", () => {
+    downloads += 1;
+  });
+  await page.getByLabel("구형 Windows용(CP949) ZIP도 함께 받기").check();
+  await page.getByRole("button", { name: "정리된 파일 받기(ZIP)" }).click();
+  await page.getByRole("button", { name: "비우기" }).click();
+  await page.waitForTimeout(2500);
+  expect(downloads).toBe(0);
+  await expect(page.locator("#result")).toBeHidden();
 });

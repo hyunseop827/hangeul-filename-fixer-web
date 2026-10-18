@@ -82,7 +82,15 @@ export async function sourcesFromInput(fileList) {
 async function sourcesFrom(topFiles, items) {
   /** @type {Source[]} */
   const sources = [];
-  const plain = [...items];
+  // A file the browser lists but cannot read (no permission) would only fail the ZIP later; it is left out now.
+  const unreadable = await unreadableFiles([...topFiles, ...items.flatMap((item) => (item.blob instanceof File ? [item.blob] : []))]);
+  const plain = items.filter((item) => !(item.blob instanceof File && unreadable.has(item.blob)));
+  topFiles = topFiles.filter((file) => !unreadable.has(file));
+  if (unreadable.size > 0) {
+    const names = [...unreadable].map((file) => file.webkitRelativePath || file.name);
+    const more = names.length > 5 ? ` 외 ${names.length - 5}개` : "";
+    sources.push({ kind: "error", name: "읽지 못한 파일", message: `${names.slice(0, 5).join(", ")}${more} (읽을 권한이 없어 빼고 넣었습니다)` });
+  }
 
   for (const file of topFiles) {
     if (!zipName.test(file.name)) {
@@ -117,7 +125,8 @@ export function combineSources(sources) {
   const content = sources.filter((source) => {
     if (source.kind === "error") return false;
     if (source.kind !== "zip") return true;
-    const key = `${source.name}\u0000${source.size}\u0000${source.lastModified}`;
+    const entries = source.items.map((item) => `${item.path.join("/")}:${item.raw?.crc32 ?? ""}`).join("|");
+    const key = `${source.name}\u0000${source.size}\u0000${source.lastModified}\u0000${entries}`;
     if (zips.has(key)) return false;
     zips.add(key);
     return true;
@@ -142,6 +151,30 @@ export function combineSources(sources) {
     }
   }
   return items;
+}
+
+/**
+ * The files whose first byte cannot be read, tried a few at a time.
+ * @param {File[]} files
+ * @returns {Promise<Set<File>>}
+ */
+async function unreadableFiles(files) {
+  const unreadable = new Set();
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const file = files[next];
+      next += 1;
+      if (file.size === 0) continue;
+      try {
+        await file.slice(0, 1).arrayBuffer();
+      } catch {
+        unreadable.add(file);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(16, files.length) }, worker));
+  return unreadable;
 }
 
 /** @param {File} file @param {string[]} path @returns {InputItem} */

@@ -45,6 +45,8 @@ const state = {
   refreshId: 0,
   /** @type {Promise<void> | null} the refresh in progress; a download waits for it */
   refreshing: null,
+  /** Counts messages shown, so a late "stopped" note does not hide a newer one. */
+  messageCount: 0,
   /** @type {Map<string, Blob>} */
   archives: new Map(),
   /** @type {Promise<typeof import("../lib/cp949.js")> | null} */
@@ -60,8 +62,9 @@ window.addEventListener("dragenter", (event) => {
   dragDepth += 1;
   ui.dropZone.classList.add("is-dragging");
 });
-window.addEventListener("dragleave", () => {
-  dragDepth = Math.max(0, dragDepth - 1);
+window.addEventListener("dragleave", (event) => {
+  // Leaving the window has no related target; counting alone can get stuck when rows are redrawn under the pointer.
+  dragDepth = event.relatedTarget === null ? 0 : Math.max(0, dragDepth - 1);
   if (dragDepth === 0) ui.dropZone.classList.remove("is-dragging");
 });
 window.addEventListener("drop", (event) => {
@@ -138,8 +141,15 @@ function refresh() {
   const refreshing = (async () => {
     let replaceNonCp949;
     if (state.cp949) {
-      state.cp949Module ??= import("../lib/cp949.js");
-      replaceNonCp949 = (await state.cp949Module).replaceNonCp949;
+      try {
+        state.cp949Module ??= import("../lib/cp949.js");
+        replaceNonCp949 = (await state.cp949Module).replaceNonCp949;
+      } catch {
+        state.cp949Module = null;
+        state.cp949 = false;
+        ui.cp949.checked = false;
+        showMessages(["구형 Windows용 표를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 켜 주세요."]);
+      }
     }
     if (refreshId !== state.refreshId) {
       return;
@@ -178,18 +188,26 @@ function render() {
 }
 
 async function downloadArchives() {
-  // A list or option that just changed may still be loading (the CP949 table); the download is for the new one.
+  if (state.build || ui.download.getAttribute("aria-busy") === "true") {
+    return;
+  }
+  const epoch = state.epoch;
+  ui.download.disabled = true;
+  ui.download.setAttribute("aria-busy", "true");
+  // A list or option that just changed may still be loading (the CP949 table); the download is for the new one,
+  // and nothing is downloaded if the list was cleared meanwhile.
   while (state.refreshing) {
     await state.refreshing;
   }
   const plan = state.plan;
-  if (state.build || !plan) {
+  if (epoch !== state.epoch || !plan || plan.entries.length === 0) {
+    ui.download.disabled = !plan || plan.entries.length === 0;
+    ui.download.removeAttribute("aria-busy");
     return;
   }
   const build = new AbortController();
   state.build = build;
-  ui.download.disabled = true;
-  ui.download.setAttribute("aria-busy", "true");
+  const messageCount = state.messageCount;
   const notes = [];
   try {
     const archive = await buildArchive(plan, "utf8", build.signal);
@@ -209,9 +227,12 @@ async function downloadArchives() {
     }
     showMessages(notes, legacy ? legacyRetryButton(legacy) : null);
   } catch (error) {
-    // Stopped because the list was cleared: there is nothing to say.
-    const cleared = /** @type {{ name?: string }} */ (error)?.name === "AbortError" && !state.plan?.entries.length;
-    if (!cleared) showMessages([buildErrorMessage(error)]);
+    // Stopped because the list changed: say so only if nothing newer (a cleared list, a note about added files) is
+    // on screen.
+    const stopped = /** @type {{ name?: string }} */ (error)?.name === "AbortError";
+    if (!stopped || (state.messageCount === messageCount && state.plan?.entries.length)) {
+      showMessages([buildErrorMessage(error)]);
+    }
   } finally {
     if (state.build === build) {
       state.build = null;
@@ -230,15 +251,20 @@ async function buildArchive(plan, encoding, signal) {
   }
   const entries = encoding === "cp949" ? plan.cp949Entries ?? [] : plan.entries;
   let frame = 0;
-  const archive = await createZip(entries, {
-    encoding,
-    signal,
-    onProgress: ({ doneBytes, totalBytes }) => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => showProgress(encoding, doneBytes, totalBytes));
-    }
-  });
-  cancelAnimationFrame(frame);
+  let archive;
+  try {
+    archive = await createZip(entries, {
+      encoding,
+      signal,
+      onProgress: ({ doneBytes, totalBytes }) => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => showProgress(encoding, doneBytes, totalBytes));
+      }
+    });
+  } finally {
+    // Also when the build stops: a frame still waiting would show the progress bar again.
+    cancelAnimationFrame(frame);
+  }
   if (state.plan === plan) {
     state.archives.set(encoding, archive);
   }
@@ -276,7 +302,7 @@ async function downloadOne(row) {
 /** @param {unknown} error */
 function buildErrorMessage(error) {
   if (error instanceof ZipReadFileError) {
-    return `‘${error.entryName}’ 파일을 읽지 못했어요. 넣은 뒤에 원본이 바뀌었거나 옮겨졌거나 잠겼을 수 있어요. 비우고 다시 넣어 주세요.`;
+    return `‘${error.entryName}’ 파일을 읽지 못했어요. 넣은 뒤에 바뀌었거나 옮겨졌거나, 읽을 권한이 없을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요.`;
   }
   const name = /** @type {{ name?: string }} */ (error)?.name;
   if (name === "AbortError") {
@@ -287,6 +313,7 @@ function buildErrorMessage(error) {
 
 /** @param {string[]} lines @param {HTMLElement | null} [extra] */
 function showMessages(lines, extra = null) {
+  state.messageCount += 1;
   ui.messages.replaceChildren(...lines.map((line) => element("p", {}, [line])), ...(extra ? [extra] : []));
   ui.messages.hidden = lines.length === 0 && !extra;
 }

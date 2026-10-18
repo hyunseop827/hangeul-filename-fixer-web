@@ -57,8 +57,13 @@ createServer((request, response) => {
   const clean = posix.normalize(`/${decoded}`);
   let path = clean.endsWith("/") ? `${clean}index.html` : clean;
   let file = join(dist, path);
+  // A backslash is a separator on Windows; whatever the path says, the file must be inside dist/.
+  if (!file.startsWith(dist)) {
+    response.writeHead(404).end("Not found");
+    return;
+  }
   if (existsSync(file) && statSync(file).isDirectory()) {
-    response.writeHead(308, { Location: `${clean}/` }).end();
+    response.writeHead(308, { Location: encodeURI(`${clean}/`) }).end();
     return;
   }
   const status = existsSync(file) ? 200 : 404;
