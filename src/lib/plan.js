@@ -3,7 +3,9 @@
 // Every file and folder name gets the rules of naming.js. Names are then made unique per folder the way Windows
 // compares them (letter case ignored): a name that was already fine keeps it, otherwise the first one in order does,
 // and the next ones become "이름 (2).ext", "이름 (3).ext", never taking a name another entry has of its own.
-// Folders keep their structure; two folders that end up with the same name stay two folders ("자료", "자료 (2)").
+// Folders keep their structure. Paths that spell a folder in NFC and in NFD name one folder (no Mac can hold both,
+// and browsers do not always spell a path the same way); two different folders that end up with the same name stay
+// two folders ("자료", "자료 (2)").
 import { fixFileName, splitFileName } from "./naming.js";
 
 /**
@@ -45,7 +47,13 @@ export const windowsNameLimit = 255;
  *   | { code: "cp949-replaced", characters: string[] }
  *   | { code: "cp949-collision", number: number }
  * )} RowWarning
- * @typedef {{ code: "mac-metadata", hidden: number } | { code: "symlink" } | { code: "encrypted" } | { code: "corrupt" }} Exclusion
+ * @typedef {(
+ *   | { code: "mac-metadata", hidden: number }
+ *   | { code: "too-long", hidden: number }
+ *   | { code: "symlink" }
+ *   | { code: "encrypted" }
+ *   | { code: "corrupt" }
+ * )} Exclusion
  */
 
 /**
@@ -82,7 +90,7 @@ export const windowsNameLimit = 255;
  * @property {InputItem | null} impliedBy  for an implicit folder, the first item inside it
  * @property {import("./zip-names.js").SegmentInfo | null} nameInfo  how this name was read from a ZIP
  * @property {Node[]} children
- * @property {Map<string, Node>} folders   child folders by original name, to merge repeated paths
+ * @property {Map<string, Node>} folders   child folders by their name in NFC, to merge repeated paths
  */
 
 /** @typedef {{ originalPath: string, fixedPath: string, cp949Path: string, depth: number }} Location */
@@ -162,6 +170,12 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
     const name = names[index];
     const originalPath = joinPath(at.originalPath, child.originalName);
     const fixedPath = joinPath(at.fixedPath, name.name);
+    const suffix = child.isDirectory ? "/" : "";
+    // A ZIP header holds at most 65,535 bytes of name; no file system makes such a path, a crafted ZIP can.
+    if (new TextEncoder().encode(fixedPath + suffix).length > 0xffff) {
+      plan.rows.push(excludedRow(child, { code: "too-long", hidden: countDescendants(child) }, at));
+      return;
+    }
     const cp949Name = cp949Names?.[index];
     const cp949Path = cp949Name ? joinPath(at.cp949Path, cp949Name.name) : null;
     const decodedName = (child.item ?? child.impliedBy)?.decodedName ?? null;
@@ -217,7 +231,6 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
       depth: at.depth
     });
 
-    const suffix = child.isDirectory ? "/" : "";
     /** @type {import("./zip-write.js").ZipEntry} */
     const entry = { name: fixedPath + suffix, lastModified };
     if (child.item?.raw) {
@@ -405,17 +418,18 @@ function makeNode(name, isDirectory, implicit, item) {
 }
 
 /**
- * The folder `name` in `parent`, made when it is first named. Several ZIP entries can name one folder, read in
+ * The folder `name` in `parent` (in either normalization), made when it is first named. Several ZIP entries can name one folder, read in
  * different encodings; a reading that changes the name's bytes is kept over one that does not, whatever the order.
  * @param {Node} parent @param {string} name @param {InputItem} item the item whose path names this folder
  * @param {import("./zip-names.js").SegmentInfo | null} nameInfo how that item's path spelled the name
  */
 function folderNode(parent, name, item, nameInfo) {
-  let folder = parent.folders.get(name);
+  const key = name.normalize("NFC");
+  let folder = parent.folders.get(key);
   if (!folder) {
     folder = makeNode(name, true, true, null);
     folder.impliedBy = item;
-    parent.folders.set(name, folder);
+    parent.folders.set(key, folder);
     parent.children.push(folder);
   }
   if (nameInfo && (!folder.nameInfo || (!changesName(folder.nameInfo) && changesName(nameInfo)))) {

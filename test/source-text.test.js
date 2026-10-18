@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const skippedFolders = new Set([".git", ".claude", "node_modules", "dist", "test-results", "playwright-report"]);
-const textFile = /\.(m?js|cjs|html|css|md|json|txt|svg|xml|toml)$|^_headers$|^_redirects$/;
+const textFile = /\.(m?js|cjs|html|css|md|json|txt|svg|xml|toml|ya?ml)$|^(_headers|_redirects|\.gitignore|\.gitattributes|\.npmrc|\.nvmrc|LICENSE)$/;
 
 /** @param {string} folder @returns {string[]} */
 function textFiles(folder) {
@@ -44,6 +44,7 @@ test("every text file is NFC and writes invisible or unstable characters as esca
   // A walk that found nothing would pass; the project has well over this many text files.
   assert.ok(files.length >= 20, `only ${files.length} files found`);
   assert.ok(files.some((file) => file.endsWith(join("src", "lib", "naming.js"))));
+  assert.ok(files.some((file) => file.endsWith(".gitignore")));
 
   const problems = [];
   for (const file of files) {

@@ -59,9 +59,12 @@ describe("makePlan", () => {
     assert.equal(plan.rows[2].originalPath, `${decomposed("과제")}/${decomposed("1주차")}/보고서.hwp`);
   });
 
-  test("two folders that end up with the same name stay apart; the same folder twice is merged", () => {
-    const plan = makePlan([file(`자료/a.txt`), file(`${decomposed("자료")}/a.txt`), file(`자료/b.txt`)]);
-    assert.deepEqual(fixedPaths(plan), ["자료", "자료/a.txt", "자료/b.txt", "자료 (2)", "자료 (2)/a.txt"]);
+  test("one folder spelled in NFC and NFD is one folder; two folders that only end up alike stay apart", () => {
+    const merged = makePlan([file(`자료/a.txt`), file(`${decomposed("자료")}/a.txt`), file(`자료/b.txt`)]);
+    assert.deepEqual(fixedPaths(merged), ["자료", "자료/a.txt", "자료/a (2).txt", "자료/b.txt"]);
+
+    const apart = makePlan([file("보고서:최종/a.txt"), file("보고서?최종/a.txt"), file("Data/x"), file("data/y")]);
+    assert.deepEqual(fixedPaths(apart), ["보고서_최종", "보고서_최종/a.txt", "보고서_최종 (2)", "보고서_최종 (2)/a.txt", "Data", "Data/x", "data (2)", "data (2)/y"]);
   });
 
   test("a file and a folder with the same name: the folder is numbered after its name, the file before its extension", () => {

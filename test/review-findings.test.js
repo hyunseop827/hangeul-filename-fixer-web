@@ -8,7 +8,7 @@ import { deflateRawSync, crc32 as zlibCrc32 } from "node:zlib";
 import { inspectZip } from "../scripts/zip-inspect.mjs";
 import { decodeCp949, encodeCp949, replaceNonCp949 } from "../src/lib/cp949.js";
 import { comparisonKey, makePlan, windowsFolderPathWarningLength, windowsPathWarningLength } from "../src/lib/plan.js";
-import { decodeEntryName, repairGarbledName } from "../src/lib/zip-names.js";
+import { decodeCp437, decodeEntryName, repairGarbledName } from "../src/lib/zip-names.js";
 import { readZip } from "../src/lib/zip-read.js";
 import { createZip } from "../src/lib/zip-write.js";
 import { buildRawZip } from "./rawzip.js";
@@ -384,5 +384,87 @@ describe("second review: the fixes themselves", () => {
     assert.deepEqual(pathsOf(await readZip(new Blob([extended]))), ["a.txt"]);
     const prefixed = new Uint8Array([...new Uint8Array(300).fill(7), ...extended]);
     assert.deepEqual(pathsOf(await readZip(new Blob([prefixed]))), ["a.txt"]);
+  });
+});
+
+describe("third review: repairs on whole paths, unknown systems, ZIP64 fallbacks", () => {
+  const words = ["과제", "캡처", "책", "보고서", "사진", "자료", "회의록", "최종", "진짜최종", "이력서", "포트폴리오", "졸업작품", "발표", "첨부", "견적서", "계약서", "숙제", "체크리스트", "화면", "영수증"];
+  const paths = words.flatMap((folder) => words.map((word) => `${folder}/${word}.hwp`));
+  const repairedShare = (garble) => {
+    const garbled = paths.map((path) => [path, garble(path)]).filter(([, text]) => text !== null);
+    const ok = garbled.filter(([path, text]) => decodeEntryName(utf8(text), 0x800, new Uint8Array(0)).name === path).length;
+    return { ok, total: garbled.length };
+  };
+
+  test("a path garbled as a whole is repaired as a whole", () => {
+    // Both segments of 과제/캡처.png read as CP437 used to be repaired; per segment, 캡처 alone could not show it.
+    assert.equal(decodeEntryName(utf8(decodeCp437(cp949("과제/캡처.png"))), 0x800, new Uint8Array(0)).name, "과제/캡처.png");
+    const asCp949 = /** @type {string} */ (decodeCp949(utf8("과제/café.jpg")));
+    assert.equal(decodeEntryName(utf8(asCp949), 0x800, new Uint8Array(0)).name, "과제/café.jpg");
+  });
+
+  test("repair rates over 400 everyday paths", () => {
+    const latin1 = (bytes) => String.fromCharCode(...bytes);
+    // UTF-8 misread as CP437 or Latin-1 always comes back.
+    assert.deepEqual(repairedShare((path) => decodeCp437(utf8(path))), { ok: 400, total: 400 });
+    assert.deepEqual(repairedShare((path) => latin1(utf8(path))), { ok: 400, total: 400 });
+    // UTF-8 misread as CP949: when every byte pair was a code (otherwise Windows showed "?" and nothing can be done).
+    const cp949Garbled = repairedShare((path) => decodeCp949(utf8(path)));
+    assert.equal(cp949Garbled.ok, cp949Garbled.total);
+    // CP949 misread as CP437 or Latin-1: all but paths made only of syllables from the rows of ㅇ to ㅎ, which the
+    // guard against false repairs of accented names cannot tell from Latin text ("캡처/책.hwp").
+    for (const garble of [(path) => decodeCp437(cp949(path)), (path) => latin1(cp949(path))]) {
+      const { ok, total } = repairedShare(garble);
+      assert.equal(total, 400);
+      assert.ok(ok >= 380, `${ok}/400`);
+    }
+  });
+
+  test("a garbled name a Mac stored decomposed is repaired on the first pass, so re-zipping changes nothing", async () => {
+    const garbled = String.fromCharCode(...cp949("과제.hwp")).normalize("NFD");
+    const first = await readZip(new Blob([buildRawZip([{ name: utf8(garbled), flags: 0x800, data: utf8("x") }])]));
+    assert.deepEqual(first[0].path, ["과제.hwp"]);
+    const once = await bytesOf(await createZip(makePlan(first).entries));
+    const twice = await bytesOf(await createZip(makePlan(await readZip(new Blob([once]))).entries));
+    assert.deepEqual(twice, once);
+  });
+
+  test("an entry from a system with no usual encoding follows the rest of the archive", async () => {
+    const archive = buildRawZip([
+      { name: cp949("과제.hwp"), versionMadeBy: dosHost },
+      { name: cp949("e책.pdf"), versionMadeBy: (7 << 8) | 20 }
+    ]);
+    assert.deepEqual(pathsOf(await readZip(new Blob([archive]))), ["과제.hwp", "e책.pdf"]);
+  });
+
+  test("ZIP64 with data in front: a long comment, and an end record with an unusual size field", async () => {
+    const zip64 = await bytesOf(await createZip([{ name: "a.txt", blob: new Blob(["a"]), lastModified: 0 }], { zip64: "always" }));
+    const withComment = new Uint8Array(300 + zip64.length + 65500);
+    withComment.set(zip64, 300);
+    withComment.fill(0x41, 300 + zip64.length);
+    new DataView(withComment.buffer).setUint16(300 + zip64.length - 2, 65500, true);
+    assert.deepEqual(pathsOf(await readZip(new Blob([withComment]))), ["a.txt"]);
+
+    const oddSize = new Uint8Array([...new Uint8Array(300), ...zip64]);
+    new DataView(oddSize.buffer).setUint32(300 + zip64.length - 22 - 20 - 56 + 4, 0, true);
+    assert.deepEqual(pathsOf(await readZip(new Blob([oddSize]))), ["a.txt"]);
+  });
+
+  test("a Windows folder and the same folder added on a Mac in NFD are one folder", async () => {
+    const archive = buildRawZip([
+      { name: cp949("자료\\a.txt"), versionMadeBy: dosHost },
+      { name: utf8(decomposed("자료/b.txt")), versionMadeBy: unixHost }
+    ]);
+    assert.deepEqual(makePlan(await readZip(new Blob([archive]))).entries.map((entry) => entry.name), ["자료/", "자료/a.txt", "자료/b.txt"]);
+  });
+
+  test("a name too long for a ZIP header is left out instead of failing the whole archive", async () => {
+    const long = "a".repeat(65531);
+    const plan = makePlan([
+      { path: [`${long}.txt`], blob: new Blob(["1"]) },
+      { path: [`${long.toUpperCase()}.txt`], blob: new Blob(["2"]) }
+    ]);
+    assert.deepEqual(plan.rows[1].excluded, { code: "too-long", hidden: 0 });
+    assert.deepEqual(inspectZip(await bytesOf(await createZip(plan.entries))).errors, []);
   });
 });

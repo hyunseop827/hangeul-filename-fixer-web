@@ -38,8 +38,8 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
  */
 export function decodeEntryName(bytes, flags, extra, { ambiguous = "guess" } = {}) {
   const { name, encoding } = decodeBytes(bytes, flags, extra, ambiguous);
-  const repaired = repairGarbledName(name);
-  return repaired ? { name: repaired.name, encoding, repaired: repaired.how } : { name, encoding, repaired: null };
+  const [repaired] = repairSegments([name]);
+  return { name: repaired.name, encoding, repaired: repaired.how };
 }
 
 /**
@@ -48,8 +48,7 @@ export function decodeEntryName(bytes, flags, extra, { ambiguous = "guess" } = {
  */
 
 /**
- * Decodes an entry name into path segments and repairs each segment on its own, so a garbled file name inside a
- * correctly named folder is still put back.
+ * Decodes an entry name into path segments and repairs them (see repairSegments).
  * @param {Uint8Array} bytes @param {number} flags @param {Uint8Array} extra
  * @param {{ ambiguous?: Ambiguous, backslashSeparates?: boolean }} [options]
  *   backslashSeparates: archives made on Windows may use "\" between folders; elsewhere it is part of a name
@@ -66,15 +65,12 @@ export function decodeEntryPath(bytes, flags, extra, { ambiguous = "guess", back
   const pathInfo = [];
   /** @type {Repair | null} */
   let firstRepair = null;
-  for (const segment of name.split(separator)) {
-    if (segment === "" || segment === "." || segment === "..") {
-      continue;
-    }
-    const repaired = repairGarbledName(segment);
-    path.push(repaired ? repaired.name : segment);
-    pathInfo.push({ encoding: isAscii(segment) ? "ascii" : encoding, repaired: repaired ? repaired.how : null });
-    firstRepair ??= repaired ? repaired.how : null;
-  }
+  const segments = name.split(separator).filter((segment) => segment !== "" && segment !== "." && segment !== "..");
+  repairSegments(segments).forEach((repaired, index) => {
+    path.push(repaired.name);
+    pathInfo.push({ encoding: isAscii(segments[index]) ? "ascii" : encoding, repaired: repaired.how });
+    firstRepair ??= repaired.how;
+  });
 
   return {
     decodedName: { name: path.join("/") + (endsWithSeparator ? "/" : ""), encoding, repaired: firstRepair },
@@ -82,6 +78,33 @@ export function decodeEntryPath(bytes, flags, extra, { ambiguous = "guess", back
     pathInfo,
     endsWithSeparator
   };
+}
+
+/**
+ * Repairs the segments of one path. A path garbled as a whole is repaired as a whole first, because a short segment
+ * often cannot show on its own that it is garbled ("캡처" read as CP437 has none of the bytes the check looks for).
+ * Only when that fails is each segment tried alone (a garbled file in a correctly named folder). A name is tried as
+ * it is and then in NFC: a Mac may have stored the garbled name decomposed, while UTF-8 read as CP949 contains CJK
+ * compatibility ideographs that NFC would change.
+ * @param {string[]} segments
+ * @returns {Array<{ name: string, how: Repair | null }>}
+ */
+function repairSegments(segments) {
+  const attempt = (text) => repairGarbledName(text) ?? (text.normalize("NFC") === text ? null : repairGarbledName(text.normalize("NFC")));
+
+  const whole = attempt(segments.join("/"));
+  // Every repair keeps ASCII bytes as they are, and "/" is never part of a multi-byte code, so the parts line up.
+  const parts = whole?.name.split("/");
+  if (whole && parts?.length === segments.length) {
+    return parts.map((part, index) =>
+      part === segments[index] || part === segments[index].normalize("NFC") ? { name: segments[index], how: null } : { name: part, how: whole.how }
+    );
+  }
+
+  return segments.map((segment) => {
+    const repaired = attempt(segment);
+    return repaired ? { name: repaired.name, how: repaired.how } : { name: segment, how: null };
+  });
 }
 
 /** @param {string} text */

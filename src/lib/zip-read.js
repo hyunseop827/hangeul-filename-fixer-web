@@ -59,14 +59,17 @@ export async function readZip(archive) {
     vote[possible.cp949 ? "cp949" : "utf8"] += 1;
     votes.set(host, vote);
   }
+  // For an entry from a system that has neither a vote of its own nor a usual encoding.
+  const archiveVote = [...votes.values()].reduce((sum, vote) => ({ cp949: sum.cp949 + vote.cp949, utf8: sum.utf8 + vote.utf8 }), { cp949: 0, utf8: 0 });
+  /** @param {{ cp949: number, utf8: number } | undefined} vote @returns {"cp949" | "utf8" | null} */
+  const decide = (vote) => (vote && vote.cp949 > 0 && vote.utf8 === 0 ? "cp949" : vote && vote.utf8 > 0 && vote.cp949 === 0 ? "utf8" : null);
 
   /** @type {ZipItem[]} */
   const items = [];
   for (const record of records) {
     const host = record.versionMadeBy >> 8;
-    const vote = votes.get(host);
-    const decided = vote && vote.cp949 > 0 && vote.utf8 === 0 ? "cp949" : vote && vote.utf8 > 0 && vote.cp949 === 0 ? "utf8" : null;
-    const ambiguous = decided ?? (windowsHosts.has(host) ? "cp949" : unixHosts.has(host) ? "utf8" : "guess");
+    const hostDefault = windowsHosts.has(host) ? "cp949" : unixHosts.has(host) ? "utf8" : null;
+    const ambiguous = decide(votes.get(host)) ?? hostDefault ?? decide(archiveVote) ?? "guess";
     const { decodedName, path, pathInfo, endsWithSeparator } = decodeEntryPath(record.nameBytes, record.flags, record.centralExtra, {
       ambiguous,
       backslashSeparates: windowsHosts.has(host)
@@ -236,7 +239,12 @@ async function readEnd(archive) {
     let recordOffset = readUint64(view, locatorPosition + 8);
     let record = await bytesAt(archive, recordOffset, 56);
     if (!hasSignature(record, 0x06064b50)) {
-      // Found by its signature and its size, which runs up to the locator (the record may carry extensible data).
+      // With data in front of the archive the offset is off. The record is usually right before the locator; with
+      // extensible data it is found by its signature and a size that runs up to the locator.
+      recordOffset = tailStart + locatorPosition - 56;
+      record = recordOffset >= 0 ? await bytesAt(archive, recordOffset, 56) : new Uint8Array(0);
+    }
+    if (!hasSignature(record, 0x06064b50)) {
       for (let position = locatorPosition - 56; position >= 0; position -= 1) {
         const size = view.getUint32(position + 4, true) + view.getUint32(position + 8, true) * 0x100000000;
         if (view.getUint32(position, true) === 0x06064b50 && position + 12 + size === locatorPosition) {
