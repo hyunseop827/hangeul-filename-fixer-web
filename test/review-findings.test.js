@@ -8,7 +8,7 @@ import { deflateRawSync, crc32 as zlibCrc32 } from "node:zlib";
 import { inspectZip } from "../scripts/zip-inspect.mjs";
 import { decodeCp949, encodeCp949, replaceNonCp949 } from "../src/lib/cp949.js";
 import { comparisonKey, makePlan, windowsFolderPathWarningLength, windowsPathWarningLength } from "../src/lib/plan.js";
-import { decodeCp437, decodeEntryName, repairGarbledName } from "../src/lib/zip-names.js";
+import { decodeCp437, decodeEntryName, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
 import { readZip } from "../src/lib/zip-read.js";
 import { createZip } from "../src/lib/zip-write.js";
 import { buildRawZip } from "./rawzip.js";
@@ -466,5 +466,48 @@ describe("third review: repairs on whole paths, unknown systems, ZIP64 fallbacks
     ]);
     assert.deepEqual(plan.rows[1].excluded, { code: "too-long", hidden: 0 });
     assert.deepEqual(inspectZip(await bytesOf(await createZip(plan.entries))).errors, []);
+  });
+});
+
+describe("fourth review", () => {
+  test("a correct Korean folder next to a garbled file is not touched by the whole-path repair", async () => {
+    const garbled = /** @type {string} */ (decodeCp949(utf8("과제.hwp")));
+    const repaired = decodeEntryPath(utf8(`책/${garbled}`), 0x800, new Uint8Array(0));
+    assert.deepEqual(repaired.path, ["책", "과제.hwp"]);
+    assert.deepEqual(repaired.pathInfo.map((info) => info.repaired), [null, "cp949-utf8"]);
+
+    const archive = buildRawZip([
+      { name: cp949("책\\"), versionMadeBy: dosHost, externalAttributes: 0x10 },
+      { name: cp949(`책\\${garbled}`), versionMadeBy: dosHost }
+    ]);
+    const plan = makePlan(await readZip(new Blob([archive])));
+    assert.deepEqual(plan.entries.map((entry) => entry.name), ["책/", "책/과제.hwp"]);
+    assert.deepEqual(plan.rows.map((row) => row.reasons.map((reason) => reason.code)), [["encoding"], ["repaired", "encoding"]]);
+  });
+
+  test("a CP949 path too long for a ZIP header is left out of both archives", async () => {
+    // 65,535 UTF-8 bytes each; in CP949 the emoji become "_", the names meet, and " (2)" makes one too long.
+    const base = "a".repeat(65531 - 4);
+    const plan = makePlan(
+      [
+        { path: [`${base}\u{1F600}.txt`], blob: new Blob(["1"]) },
+        { path: [`${base}\u{1F603}.txt`], blob: new Blob(["2"]) }
+      ],
+      { cp949: true, replaceNonCp949 }
+    );
+    assert.deepEqual(plan.rows[1].excluded, { code: "too-long", hidden: 0 });
+    await createZip(/** @type {any[]} */ (plan.cp949Entries), { encoding: "cp949" });
+    await createZip(plan.entries);
+  });
+
+  test("a folder spelled in NFC and NFD is shown the same way whatever the order", async () => {
+    const macFile = { name: utf8(decomposed("자료/b.txt")), versionMadeBy: unixHost };
+    const windowsFolder = { name: cp949("자료\\"), versionMadeBy: dosHost, externalAttributes: 0x10 };
+    const nfcFile = { name: utf8("자료/c.txt"), flags: 0x800 };
+    for (const entries of [[macFile, windowsFolder], [windowsFolder, macFile], [macFile, nfcFile], [nfcFile, macFile]]) {
+      const rows = makePlan(await readZip(new Blob([buildRawZip(entries)]))).rows;
+      assert.equal(rows[0].originalName, "자료");
+      assert.ok(!rows[0].reasons.some((reason) => reason.code === "jamo"));
+    }
   });
 });

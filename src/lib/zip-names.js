@@ -96,9 +96,13 @@ function repairSegments(segments) {
   // Every repair keeps ASCII bytes as they are, and "/" is never part of a multi-byte code, so the parts line up.
   const parts = whole?.name.split("/");
   if (whole && parts?.length === segments.length) {
-    return parts.map((part, index) =>
-      part === segments[index] || part === segments[index].normalize("NFC") ? { name: segments[index], how: null } : { name: part, how: whole.how }
-    );
+    return parts.map((part, index) => {
+      const segment = segments[index];
+      // A segment that reads as Korean and would come out without Hangul was right as it was ("책" next to a
+      // garbled file would turn into "å").
+      const keep = part === segment || part === segment.normalize("NFC") || (hangulSyllable.test(segment) && !hangulSyllable.test(part));
+      return keep ? { name: segment, how: null } : { name: part, how: whole.how };
+    });
   }
 
   return segments.map((segment) => {

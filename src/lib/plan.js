@@ -119,6 +119,8 @@ export function makePlan(items, { cp949 = false, replaceNonCp949, now = Date.now
     const nameInfo = item.pathInfo?.at(-1) ?? null;
     if (item.isDirectory) {
       const folder = folderNode(parent, name, item, nameInfo);
+      // The folder's own entry decides how its name is shown, whatever paths named it first.
+      folder.originalName = name;
       folder.implicit = false;
       folder.item = item;
     } else {
@@ -170,14 +172,16 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
     const name = names[index];
     const originalPath = joinPath(at.originalPath, child.originalName);
     const fixedPath = joinPath(at.fixedPath, name.name);
+    const cp949Name = cp949Names?.[index];
+    const cp949Path = cp949Name ? joinPath(at.cp949Path, cp949Name.name) : null;
     const suffix = child.isDirectory ? "/" : "";
-    // A ZIP header holds at most 65,535 bytes of name; no file system makes such a path, a crafted ZIP can.
-    if (new TextEncoder().encode(fixedPath + suffix).length > 0xffff) {
+    // A ZIP header holds at most 65,535 bytes of name; no file system makes such a path, a crafted ZIP can. (After
+    // its replacements every character of the CP949 path has a code: one byte for ASCII, two otherwise.)
+    const cp949Bytes = cp949Path === null ? 0 : [...cp949Path + suffix].reduce((sum, character) => sum + (character.charCodeAt(0) < 0x80 ? 1 : 2), 0);
+    if (new TextEncoder().encode(fixedPath + suffix).length > 0xffff || cp949Bytes > 0xffff) {
       plan.rows.push(excludedRow(child, { code: "too-long", hidden: countDescendants(child) }, at));
       return;
     }
-    const cp949Name = cp949Names?.[index];
-    const cp949Path = cp949Name ? joinPath(at.cp949Path, cp949Name.name) : null;
     const decodedName = (child.item ?? child.impliedBy)?.decodedName ?? null;
 
     /** @type {RowReason[]} */
@@ -431,6 +435,10 @@ function folderNode(parent, name, item, nameInfo) {
     folder.impliedBy = item;
     parent.folders.set(key, folder);
     parent.children.push(folder);
+  } else if (folder.implicit && name === key) {
+    // Without an entry of its own, the folder is shown in its NFC spelling when any path uses it, so the result does
+    // not depend on the order of the entries.
+    folder.originalName = name;
   }
   if (nameInfo && (!folder.nameInfo || (!changesName(folder.nameInfo) && changesName(nameInfo)))) {
     folder.nameInfo = nameInfo;
