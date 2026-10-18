@@ -1,0 +1,14 @@
+{
+  "name": "hangeul-filename-fixer-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "TZ=Asia/Seoul node --test test/*.test.js",
+    "test:swift-parity": "node scripts/swift-parity.mjs",
+    "inspect-zip": "node scripts/zip-inspect.mjs",
+    "gen:cp949": "node scripts/gen-cp949-table.mjs"
+  }
+}
