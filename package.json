@@ -7,8 +7,14 @@
   },
   "scripts": {
     "test": "TZ=Asia/Seoul node --test test/*.test.js",
+    "test:e2e": "playwright test",
     "test:swift-parity": "node scripts/swift-parity.mjs",
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
     "inspect-zip": "node scripts/zip-inspect.mjs",
     "gen:cp949": "node scripts/gen-cp949-table.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }

@@ -7,3 +7,4 @@ playwright-report/
 .env.*
 scripts/mail-roundtrip.local.json
 .claude/scheduled_tasks.lock
+.claude/launch.json
