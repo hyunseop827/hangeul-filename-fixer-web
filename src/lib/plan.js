@@ -72,6 +72,7 @@ export const windowsNameLimit = 255;
  * @property {number | undefined} size
  * @property {number | undefined} lastModified
  * @property {number} depth
+ * @property {import("./zip-write.js").ZipEntry | null} entry   what goes into the UTF-8 archive for this row
  */
 
 /**
@@ -232,7 +233,8 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
       decodedName,
       size: child.isDirectory ? undefined : child.item?.size ?? child.item?.blob?.size,
       lastModified,
-      depth: at.depth
+      depth: at.depth,
+      entry: null
     });
 
     /** @type {import("./zip-write.js").ZipEntry} */
@@ -242,6 +244,7 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
     } else if (!child.isDirectory) {
       entry.blob = child.item?.blob;
     }
+    /** @type {PlanRow} */ (plan.rows.at(-1)).entry = entry;
     plan.entries.push(entry);
     if (plan.cp949Entries && cp949Path !== null) {
       plan.cp949Entries.push({ ...entry, name: cp949Path + suffix });
@@ -386,7 +389,8 @@ function excludedRow(node, exclusion, at) {
     decodedName: (node.item ?? node.impliedBy)?.decodedName ?? null,
     size: node.isDirectory ? undefined : node.item?.size ?? node.item?.blob?.size,
     lastModified: node.item?.lastModified,
-    depth: at.depth
+    depth: at.depth,
+    entry: null
   };
 }
 

@@ -1,0 +1,66 @@
+---
+{
+  "title": "한글 파일명 정리기 — Mac 한글 파일명, Windows에서 안 깨지게",
+  "description": "Mac에서 만든 한글 파일명이 Windows에서 ㅎㅏㄴㄱㅡㄹ처럼 깨지지 않게, 브라우저 안에서 고쳐 ZIP으로 받습니다. 파일은 서버로 전송되지 않습니다.",
+  "script": "app/main.js"
+}
+---
+<main id="main" class="tool">
+  <section class="intro" aria-labelledby="page-title">
+    <h1 id="page-title">한글 파일명, Windows에서도 안 깨지게</h1>
+    <p class="lead">Mac에서 만든 한글 파일명은 Windows에서 <span class="example">ㅎㅏㄴㄱㅡㄹ</span>처럼 풀어져 보일 수 있어요. 파일을 넣으면 Windows에서도 그대로 보이는 이름으로 고쳐 ZIP 하나로 드려요.</p>
+    <p class="privacy">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z"/></svg>
+      <span><strong>파일은 서버로 전송되지 않습니다.</strong> 모든 처리는 이 브라우저 안에서만 일어납니다.</span>
+    </p>
+  </section>
+
+  <section id="drop-zone" class="drop-zone" aria-labelledby="drop-title">
+    <svg class="drop-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 30V8m0 0-8 8m8-8 8 8M8 30v8a2 2 0 0 0 2 2h28a2 2 0 0 0 2-2v-8"/></svg>
+    <p id="drop-title" class="drop-title">파일·폴더·ZIP을 여기에 끌어다 놓으세요</p>
+    <p class="drop-or">또는</p>
+    <div class="drop-buttons">
+      <button type="button" id="pick-files" class="button secondary">파일 선택</button>
+      <button type="button" id="pick-folder" class="button secondary">폴더 선택</button>
+    </div>
+    <input type="file" id="file-input" class="visually-hidden" multiple tabindex="-1" aria-hidden="true">
+    <input type="file" id="folder-input" class="visually-hidden" webkitdirectory tabindex="-1" aria-hidden="true">
+  </section>
+
+  <section id="result" class="result" aria-labelledby="result-title" hidden>
+    <h2 id="result-title" class="visually-hidden">정리 결과</h2>
+    <p id="summary" class="summary" role="status" aria-live="polite"></p>
+
+    <div class="actions">
+      <button type="button" id="download-zip" class="button primary">정리된 파일 받기(ZIP)</button>
+      <p class="hint">이 ZIP을 그대로 첨부하세요. 풀어서 첨부하면 다시 깨질 수 있어요. <a href="/gmail-chrome/">왜 그런가요?</a></p>
+      <label class="option"><input type="checkbox" id="cp949-option"> 구형 Windows용(CP949) ZIP도 함께 받기</label>
+      <div id="progress" class="progress" hidden>
+        <progress id="progress-bar" value="0" max="1"></progress>
+        <span id="progress-text"></span>
+      </div>
+      <div id="messages" class="messages" role="status" aria-live="polite" hidden></div>
+      <p class="secondary-actions">
+        <button type="button" id="raw-mode" class="link" aria-expanded="false" aria-controls="raw-panel">파일 그대로 받기 (메일 첨부에는 비추천)</button>
+        <span aria-hidden="true">·</span>
+        <button type="button" id="clear" class="link">비우기</button>
+      </p>
+      <p id="raw-panel" class="raw-panel" hidden>
+        파일을 하나씩 받으면 이름은 고쳐져 있지만, 메일에 첨부할 때 브라우저가 이름을 다시 풀어 놓을 수 있어요(Chrome + Gmail 등). 메일에는 ZIP을 쓰세요. 그래도 받으려면 표에서 각 파일의 <b>받기</b>를 누르세요.
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="result-table">
+        <caption class="visually-hidden">원래 이름, 바뀐 이름, 바뀐 이유</caption>
+        <thead>
+          <tr><th scope="col">원래 이름</th><th scope="col">바뀐 이름</th><th scope="col">바뀐 이유</th></tr>
+        </thead>
+        <tbody id="result-rows"></tbody>
+      </table>
+    </div>
+    <p class="note">원래 이름은 브라우저가 알려준 대로 보여요. 브라우저에 따라 이미 정리된 모양으로 보일 수 있지만, 받는 ZIP에는 언제나 Windows용 이름이 들어갑니다. 바뀐 이유를 누르면 설명이 나와요.</p>
+  </section>
+
+  <noscript><p class="messages">이 도구는 JavaScript가 필요합니다. 파일은 여전히 이 브라우저 밖으로 나가지 않습니다.</p></noscript>
+</main>
