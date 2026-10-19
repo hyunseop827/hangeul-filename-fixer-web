@@ -12,7 +12,8 @@
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
     "inspect-zip": "node scripts/zip-inspect.mjs",
-    "gen:cp949": "node scripts/gen-cp949-table.mjs"
+    "gen:cp949": "node scripts/gen-cp949-table.mjs",
+    "mail-roundtrip": "node scripts/mail-roundtrip.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

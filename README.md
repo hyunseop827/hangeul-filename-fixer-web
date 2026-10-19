@@ -1,0 +1,170 @@
+# 한글 파일명 정리기 (웹)
+
+파일을 끌어다 놓으면 브라우저 안에서 한글 파일명을 Windows에서도 그대로 보이는 이름(NFC, 금지 문자·예약 이름 처리)으로 고치고, 영문 이름의 ZIP 하나(`fixed-files.zip`)로 바로 내려줍니다. 서버가 없고, 파일은 브라우저 밖으로 나가지 않습니다.
+
+같은 규칙의 macOS 앱: [hyunseop827/hangeul-filename-fixer](https://github.com/hyunseop827/hangeul-filename-fixer)
+
+## 원칙
+
+1. **정적 사이트.** 파일 내용과 이름은 서버로 보내지 않습니다. 외부 요청이 없고(웹폰트도 쓰지 않음), CSP는 `script-src 'self'`·`style-src 'self'`에 Trusted Types까지 켭니다. Cloudflare Pages로 배포합니다.
+2. **의존성 최소.** 런타임 의존성은 0입니다. ZIP 읽기·쓰기도 직접 구현했습니다(새 파일은 무압축 저장, 드롭한 ZIP의 항목은 압축 데이터 그대로 복사). 개발 의존성은 `@playwright/test` 하나이고 버전을 고정합니다.
+3. **원본은 바꾸지 않습니다.** 항상 새 ZIP을 만듭니다.
+4. **선택지는 최소.** 드롭 → 표 → ZIP 받기가 전부이고, 옵션은 "구형 Windows용(CP949) ZIP도 함께 받기" 하나입니다.
+
+## 왜 ZIP인가
+
+디스크의 파일 이름은 보내는 길에서 바뀔 수 있습니다. 기존 Mac 앱으로 완성형(NFC)으로 고친 파일도 Chrome으로 Gmail에 첨부하면, 받은 메일의 첨부 이름이 다시 자소 분리(NFD)였습니다(2026년 6월 확인). 브라우저가 파일을 고르고 올리는 순간 이름을 바꾸면, 디스크에 어떻게 저장해 두든 막을 수 없습니다.
+
+ZIP 안의 이름은 ZIP 파일 내용의 일부라서, 이 사이트가 적은 바이트 그대로 전달되도록 만들 수 있습니다. ZIP 파일 자신의 이름은 영문(`fixed-files.zip`)이라 바뀔 것이 없습니다. 그래서 ZIP만이 전송 경로를 통째로 우회합니다. 실제 메일에서 그대로인지는 아래 [메일 왕복 스크립트](#메일-왕복-스크립트)로 확인하고 [/mail-test/](site/pages/mail-test.html) 표에 올립니다.
+
+## 파일명 규칙
+
+macOS 앱의 `Naming.swift`(원본은 Electron 시절 `electron/naming.ts`)와 같은 결과를 냅니다. [src/lib/naming.js](src/lib/naming.js)의 앞부분은 원본을 그대로 옮긴 것입니다.
+
+- 유니코드 NFC 정규화 (확장자 포함)
+- Windows 금지 문자 `\ / : * ? " < > |`와 제어 문자(U+0000–U+001F) → `_`
+- 예약 이름 `CON` `PRN` `AUX` `NUL` `COM1`–`COM9` `LPT1`–`LPT9` `COM¹²³` `LPT¹²³`(확장자와 무관) → 앞에 `_`
+- 앞뒤 공백(JavaScript `trim`)과 끝 마침표·공백 제거, 비면 `파일`
+- 정리 후 한 폴더 안에서 이름이 겹치면(대소문자 무시, NTFS처럼) `이름 (2).ext`. 이미 맞는 이름이 우선, 폴더는 `이름 (2)`
+- 경로가 길면 표에 경고만 (파일 160자, 폴더 148자 넘으면. 이름은 자르지 않음)
+
+**사양 글과 다른 점** (Swift와 같은 결과가 우선이라 Swift를 따름): 빈 이름은 `unnamed`가 아니라 `파일`, 예약 이름은 뒤가 아니라 앞에 `_`, 제어 문자는 지우지 않고 `_`로 바꿈, 예약 이름에 `COM¹²³`·`LPT¹²³` 포함. `CONIN$`·`CONOUT$`는 Swift와 같이 예약 이름으로 보지 않습니다.
+
+그 밖에 이 사이트가 정한 것: macOS 메타데이터(`.DS_Store`, 짝이 있는 `._x`, `__MACOSX`, `Icon\r`, `.Trashes`, `.Spotlight-V100` 등)와 심볼릭 링크, 암호화된 ZIP 항목은 ZIP에 넣지 않고 표에 "제외"로 보여 줍니다. NFC/NFD 표기만 다른 같은 폴더는 하나로 합칩니다.
+
+## ZIP 기록 규칙
+
+- **기본 ZIP**: 이름은 NFC UTF-8, 모든 항목에 general purpose bit 11(UTF-8 플래그). "version made by"는 Unix.
+- **CP949 ZIP**: 이름을 CP949 바이트로, bit 11 끔, "version made by"는 MS-DOS(7-Zip은 Unix에서 만든 항목의 비UTF-8 이름을 UTF-8로 읽기 때문). CP949로 쓸 수 없는 글자는 `_`로 바꾸고 표에 경고. CP949 표는 Python `cp949` 코덱에서 만들었고 WHATWG euc-kr 색인·Microsoft bestfit949와 17,048개 모두 일치합니다.
+- 새 파일은 무압축 저장하고, 파일을 메모리에 복사하지 않고 Blob 조각으로 이어 붙입니다(수백 MB도 탭이 멈추지 않게 CRC 계산 중 16ms마다 양보). 드롭한 ZIP의 항목은 압축 데이터·CRC·시간·속성을 그대로 복사하고 이름만 새로 씁니다.
+- 시간은 원본 유지: DOS 시간(로컬) + 0x5455 확장 타임스탬프(UTC). ZIP64는 필요할 때만.
+- 드롭한 ZIP의 이름은 UTF-8 플래그, 0x7075 Unicode Path, 플래그 없는 UTF-8(Mac), CP949(Windows), CP437 순으로 판별하고, 한 번 깨져 저장된 이름(UTF-8을 CP949·CP437·Latin-1로 읽은 것 등)은 되돌릴 수 있으면 되돌립니다.
+
+## 구조
+
+```text
+src/lib/        규칙과 ZIP (브라우저와 Node 공용, 의존성 없음)
+  naming.js       파일명 규칙 (Naming.swift와 같은 결과) + 표에 쓸 변경 이유
+  plan.js         폴더 트리, 충돌 번호, 제외, 경고, CP949 이름
+  zip-write.js    ZIP 쓰기 (UTF-8 / CP949, ZIP64, 원본 항목 복사)
+  zip-read.js     드롭한 ZIP 읽기 (Blob.slice, 압축 해제 없음)
+  zip-names.js    ZIP 이름 인코딩 판별과 깨진 이름 복원
+  cp949.js        CP949 인코딩·디코딩 (표는 cp949-table.js, 필요할 때만 불러옴)
+  crc32.js        CRC-32 (slicing-by-8, 스트리밍)
+src/app/        도구 화면 (드롭 수집, 표, 다운로드)
+site/           페이지(site/pages), 스타일, 정적 파일(_headers, og.png), 사이트 설정(site.json), 메일 표 데이터
+scripts/        빌드, 로컬 서버, ZIP 검사기, Swift 대조, 메일 왕복, CP949 표·OG 이미지 생성
+test/           단위·ZIP 바이트·사이트·메일 스크립트 테스트 (node:test)
+e2e/            브라우저 테스트 (Playwright)
+```
+
+## 개발
+
+Node 22가 필요합니다(`.nvmrc`).
+
+```bash
+npm ci
+```
+
+```bash
+npm run build
+```
+
+```bash
+npm run serve
+```
+
+`npm run serve`는 `dist/`를 Cloudflare Pages처럼(`_headers`의 CSP와 압축 포함) http://127.0.0.1:4173 에서 보여 줍니다. 사이트 주소는 [site/site.json](site/site.json)의 `url` 또는 환경 변수 `SITE_URL`로 정합니다(https만 허용).
+
+## 테스트
+
+**단위·ZIP 바이트·사이트 테스트** — 규칙(Swift 테스트 이식 포함), 충돌·폴더, CP949 표, ZIP 쓰기·읽기, 생성한 ZIP의 바이트 검사(모든 이름 NFC, bit 11, CP949 ZIP은 bit 11 꺼짐·CP949 디코드, 폴더 구조·시간), 사이트 빌드(태그·sitemap·광고 자리), 소스 파일 NFC 검사. 설치되어 있으면 Python `zipfile`, Info-ZIP `unzip`, `bsdtar`, macOS `ditto`로도 교차 확인합니다(없으면 그 테스트만 건너뜀).
+
+```bash
+npm test
+```
+
+**브라우저 E2E** — 파일 1개·여러 개·폴더(드롭·선택)·ZIP·CP949 옵션·개별 받기·300MB, 내려받은 ZIP을 검사기로 확인, 모든 페이지의 CSP 오류·외부 요청·가로 스크롤. Chromium, WebKit, 모바일 Chrome·Safari에서 돌고, Firefox는 `E2E_FIREFOX=1`일 때만 돕니다(Playwright의 Firefox 빌드가 macOS 27에서 실행되지 않음).
+
+```bash
+npx playwright install chromium webkit
+```
+
+```bash
+npm run test:e2e
+```
+
+**Swift 대조** — macOS 앱의 `Naming.swift`를 직접 컴파일해 38만여 개 이름을 JavaScript 결과와 비교합니다. macOS와 Xcode가 필요합니다.
+
+```bash
+npm run test:swift-parity
+```
+
+**ZIP 검사기** — 아무 ZIP이나 이 사이트의 기준으로 검사합니다. CP949 ZIP은 `--cp949`, 전체 보고서는 `--json`.
+
+```bash
+npm run inspect-zip -- fixed-files.zip
+```
+
+**Lighthouse** — `npm run serve`를 켠 상태에서 Playwright가 설치한 Chromium으로 모바일 기준을 잽니다. 2026-10-19 기준 9개 페이지 모두 성능·접근성·권장사항·SEO 100입니다.
+
+```bash
+CHROME_PATH="$(ls -d ~/Library/Caches/ms-playwright/chromium-*/chrome-mac*/*.app/Contents/MacOS/* | head -1)" npx lighthouse@13.5.0 http://127.0.0.1:4173/ --only-categories=performance,accessibility,best-practices,seo --view
+```
+
+생성물 다시 만들기: CP949 표 `npm run gen:cp949`(Python 필요), OG 이미지 `node scripts/make-og-image.mjs`(Playwright Chromium 필요).
+
+## 메일 왕복 스크립트
+
+[scripts/mail-roundtrip.mjs](scripts/mail-roundtrip.mjs)는 Gmail API로 `fixed-files.zip`을 **내 주소로** 보내고, 받은 메일을 다시 읽어 다음을 확인합니다.
+
+1. 받은 메일 원본 MIME의 첨부 이름(`Content-Disposition` filename, `Content-Type` name)이 인코딩 없는 ASCII `fixed-files.zip` 그대로인지
+2. API로 내려받은 첨부가 보낸 ZIP과 바이트까지 같은지
+3. 그 ZIP이 ZIP 검사기를 통과하고(이름 NFC, UTF-8 플래그, Windows 규칙) 항목 목록이 같은지
+
+**메일은 `--send`를 붙여 직접 실행할 때만 보냅니다.** 그냥 실행하면 ZIP을 만들어 검사하고 보낼 메시지를 보여 주기만 하며, 네트워크에 접속하지 않습니다(테스트로 확인).
+
+```bash
+npm run mail-roundtrip
+```
+
+### 처음 한 번 준비
+
+1. [Google Cloud Console](https://console.cloud.google.com/)에서 프로젝트를 만들고 **Gmail API**를 사용 설정합니다.
+2. **OAuth 동의 화면**: 사용자 유형 "외부", 게시 상태 "테스트"로 두고 **테스트 사용자에 내 Gmail 주소**를 넣습니다.
+3. **사용자 인증 정보 → OAuth 클라이언트 ID → 애플리케이션 유형 "데스크톱 앱"**을 만들고 JSON을 내려받아 `scripts/mail-roundtrip.client.json`으로 저장합니다(또는 `--client 경로`).
+4. 첫 `--send` 때 브라우저가 열리고 권한(메일 보내기 `gmail.send`, 메일 읽기 `gmail.readonly`)을 묻습니다. "Google에서 확인하지 않은 앱" 경고는 내 프로젝트이므로 계속 진행하면 됩니다. 받은 refresh token은 `scripts/mail-roundtrip.local.json`(권한 600)에 저장됩니다.
+
+`scripts/mail-roundtrip.client.json`과 `scripts/mail-roundtrip.local.json`은 `.gitignore`에 들어 있습니다. 게시 상태가 "테스트"인 앱의 refresh token은 7일 뒤 만료되므로, 그때는 `scripts/mail-roundtrip.local.json`을 지우고 다시 실행해 동의하면 됩니다. 권한은 [Google 계정의 서드파티 액세스](https://myaccount.google.com/permissions)에서 언제든 거둘 수 있습니다.
+
+### 실행
+
+```bash
+node scripts/mail-roundtrip.mjs --send
+```
+
+- 기본으로 보내는 ZIP은 Mac식 이름(NFD 한글, 금지 문자, 예약 이름, 폴더)을 사이트와 같은 코드로 정리해 만든 것입니다. 사이트에서 실제로 받은 ZIP을 보내려면 `--zip ~/Downloads/fixed-files.zip`.
+- 결과는 `results/mail-roundtrip/<시각>.json`에 저장됩니다(메일 주소는 저장하지 않음). 검사가 모두 통과하면 종료 코드 0, 하나라도 실패하면 1입니다.
+- `--update-table`을 붙이면 `/mail-test/` 표의 "Gmail API (스크립트)" 줄([site/data/mail-test.json](site/data/mail-test.json))을 결과로 바꿉니다. 다시 빌드하면 페이지에 반영됩니다.
+- 보낸 테스트 메일은 받은편지함에 `[hff-roundtrip]` 제목으로 남습니다. 필요 없으면 직접 지우세요.
+
+이 스크립트는 Gmail이 첨부 이름과 내용을 어떻게 다루는지를 확인합니다. Chrome·Safari 웹 화면에서 직접 첨부하는 경로(Chrome이 이름을 바꾸는 문제)는 API로는 재현되지 않으므로, 브라우저 줄은 사람이 직접 확인해 표에 적습니다.
+
+## 배포 (Cloudflare Pages)
+
+| 설정 | 값 |
+| --- | --- |
+| Production branch | `main` (push하면 배포) |
+| Build command | `npm test && npm run build` |
+| Build output directory | `dist` |
+| Node | `.nvmrc`의 22 |
+| 환경 변수 | `SITE_URL` = 실제 주소(예: `https://도메인`). 없으면 `site/site.json`의 `url` |
+
+- 응답 헤더(CSP 등)는 [site/public/_headers](site/public/_headers)에서, 404는 `dist/404.html`에서 나옵니다.
+- 빌드 서버에 Python·unzip 등이 없으면 해당 교차 확인 테스트만 건너뜁니다.
+- **Cloudflare Web Analytics는 켜지 마세요.** 개인정보처리방침에 "방문 통계 도구를 쓰지 않는다"고 적혀 있습니다. 광고를 붙일 때도 그 전에 방침을 고쳐야 합니다.
+- 도메인을 연결하면 `SITE_URL`(또는 `site/site.json`)을 그 주소로 바꿔 canonical·OG·sitemap 주소를 맞추세요.
+
+## 라이선스
+
+아직 정하지 않았습니다. (macOS 앱의 라이선스는 광고 수익을 내는 배포를 금지하므로, 광고 자리가 있는 이 사이트에는 따로 정해야 합니다.)
