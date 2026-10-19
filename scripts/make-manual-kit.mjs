@@ -42,7 +42,11 @@ for (const [name, bytes, encoding] of [["fixed-files.zip", utf8, "utf8"], ["fixe
   }
 }
 
-rmSync(out, { recursive: true, force: true });
+// Only what this script writes is replaced; anything else in the folder stays.
+const outputs = ["fixed-files.zip", "fixed-files-cp949.zip", "expected-names.txt", "mac-names"];
+for (const name of outputs) {
+  rmSync(join(out, name), { recursive: true, force: true });
+}
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "fixed-files.zip"), utf8);
 writeFileSync(join(out, "fixed-files-cp949.zip"), cp949);
@@ -61,4 +65,4 @@ writeFileSync(
     `fixed-files-cp949.zip (한국어 Windows에서)\n${list(plan.cp949Entries ?? [])}\n\n` +
     `자음·모음이 풀린 이름(ㅎㅗㅇ...)이나 알아볼 수 없는 글자(怨쇱젣 같은 것)가 보이면 실패입니다.\n`
 );
-console.log(`Wrote ${relative(root, out) || out}/: fixed-files.zip (${utf8.length} bytes), fixed-files-cp949.zip (${cp949.length} bytes), mac-names/, expected-names.txt`);
+console.log(`Wrote ${out.startsWith(root) ? relative(root, out) : out}/: fixed-files.zip (${utf8.length} bytes), fixed-files-cp949.zip (${cp949.length} bytes), mac-names/, expected-names.txt`);

@@ -31,23 +31,27 @@ npm run manual-kit
 
 ## 2. Chrome으로 Gmail 웹에 첨부 (Mac에서 5분)
 
-1. Chrome에서 사이트를 열고 `mac-names/` 안의 파일과 폴더를 모두 끌어다 놓은 뒤 **정리된 파일 받기(ZIP)**로 `fixed-files.zip`을 받습니다.
-2. 같은 Chrome에서 Gmail을 열어 **내게** 새 메일을 쓰고, 받은 `fixed-files.zip`을 첨부해 보냅니다.
-3. 받은 메일을 열고 오른쪽 위 **⋮ → 원본 보기**를 누른 뒤 `filename=`을 찾습니다. `filename=fixed-files.zip`이 그대로여야 합니다.
-4. 받은 메일의 첨부를 내려받아 ZIP 안의 이름을 검사합니다. 내려받은 파일 이름이 다르면 그 이름으로 바꿔 넣으세요.
+1. Chrome에서 사이트(https://hangeul-filename-fixer-web.hs827.workers.dev, 또는 `npm run serve`의 http://127.0.0.1:4173)를 엽니다. `mac-names/` 안의 파일과 폴더를 모두 끌어다 놓고 **정리된 파일 받기(ZIP)**를 누릅니다.
+2. 받은 `fixed-files.zip`을 다운로드 폴더에서 **바탕화면으로 옮깁니다**. 나중에 메일로 받을 사본과 섞이지 않게 하려는 것입니다.
+3. 같은 Chrome에서 Gmail을 열어 **내게** 새 메일을 쓰고, 바탕화면의 `fixed-files.zip`을 첨부해 보냅니다.
+4. 받은 메일을 열고 오른쪽 위 **⋮ → 원본 보기**를 누른 뒤 `filename=`을 찾습니다. `filename=fixed-files.zip` 또는 `filename="fixed-files.zip"`이어야 합니다.
+5. 받은 메일의 첨부를 내려받습니다(다운로드 폴더에 `fixed-files.zip`이 이미 있으면 `fixed-files (1).zip`처럼 번호가 붙으니, 실제로 저장된 이름을 쓰세요). 바탕화면의 보낸 것과 바이트까지 같은지, 안의 이름이 모두 완성형인지 확인합니다.
+   ```bash
+   shasum -a 256 ~/Desktop/fixed-files.zip ~/Downloads/fixed-files.zip
+   ```
    ```bash
    npm run inspect-zip -- ~/Downloads/fixed-files.zip
    ```
-   `OK`가 나오면 안의 이름이 모두 완성형이고 UTF-8 표시가 있다는 뜻입니다.
-5. (선택) 비교용으로, 결과 화면의 **파일 그대로 받기**로 `홍길동_레포트_진짜최종.hwp` 하나를 받아 Chrome + Gmail로 첨부해 보냅니다. 원본 보기의 `filename=`이 자음·모음으로 풀려 있다면, 지금까지 알려진 문제(ZIP을 쓰는 이유)가 그대로라는 뜻입니다.
+   두 해시가 같고 마지막 줄에 `OK`가 나오면 정상입니다.
+6. (선택) 비교용으로, 결과 화면의 **파일 그대로 받기**를 누르고 표에서 `홍길동_레포트_진짜최종.hwp` 줄의 **받기**로 파일 하나를 받아 Chrome + Gmail로 첨부해 보냅니다. 원본 보기의 `filename=`이 자음·모음으로 풀려 있다면, 지금까지 알려진 문제(ZIP을 쓰는 이유)가 그대로라는 뜻입니다.
 
 ## 3. Safari로 같은 것
 
-2번을 Safari에서 똑같이 합니다.
+먼저 Safari **설정 → 일반**에서 **다운로드 후 '안전한' 파일 열기**를 끕니다. 켜져 있으면 Safari가 받은 ZIP을 알아서 풀어 버립니다. 그다음 2번을 Safari에서 똑같이 합니다.
 
 ## 4. (선택) 네이버 메일·Daum 메일
 
-2번의 1–3을 네이버 메일과 Daum 메일에서 합니다. 원본 보기는 네이버에서는 메일 화면의 **더보기 → 원본 보기**, Daum에서는 **더보기 → 원본 보기**(메뉴 이름은 바뀔 수 있음)입니다.
+2번의 1–4를 네이버 메일과 Daum 메일에서 합니다. 두 곳 모두 메일 화면의 **더보기 → 원본 보기**에서 원본을 볼 수 있습니다(메뉴 이름은 바뀔 수 있음).
 
 ## 결과 반영
 

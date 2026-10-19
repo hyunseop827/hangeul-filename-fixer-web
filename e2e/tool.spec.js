@@ -87,6 +87,18 @@ test("after files are added the page scrolls to the result, with the download bu
   await expect(page.locator("#download-zip")).not.toBeFocused();
 });
 
+test("messages above the result stay in view: a note after adding, and the notes after a download @mobile", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator("#file-input").setInputFiles([file("가짜.zip", "not a zip"), file(nfd("과제.hwp"))]);
+  await expect(page.locator("#messages")).toContainText("ZIP으로 읽을 수 없어 파일 그대로 넣었습니다");
+  await expect(page.locator("#messages")).toBeInViewport({ ratio: 1 });
+  // Scrolled down past the messages, a download's notes still come into view.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await download(page);
+  await expect(page.locator("#messages")).toContainText("fixed-files.zip을 받았어요");
+  await expect(page.locator("#messages")).toBeInViewport();
+});
+
 test("one NFD file: the jamo are highlighted and the ZIP has the NFC name @mobile", async ({ page }) => {
   await page.locator("#file-input").setInputFiles([file(nfd("홍길동_레포트_진짜최종.hwp"), "보고서 내용")]);
 
