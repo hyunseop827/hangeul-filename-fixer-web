@@ -51,7 +51,7 @@ src/lib/        규칙과 ZIP (브라우저와 Node 공용, 의존성 없음)
   zip-names.js    ZIP 이름 인코딩 판별과 깨진 이름 복원
   cp949.js        CP949 인코딩·디코딩 (표는 cp949-table.js, 필요할 때만 불러옴)
   crc32.js        CRC-32 (slicing-by-8, 스트리밍)
-src/app/        도구 화면 (드롭 수집, 표, 다운로드)
+src/app/        도구 화면 (드롭 수집, 표, 다운로드), 모든 페이지의 화면 테마 메뉴(theme.js)
 site/           페이지(site/pages), 스타일, 정적 파일(_headers, og.png), 사이트 설정(site.json), 메일 표 데이터
 scripts/        빌드, 로컬 서버, ZIP 검사기, Swift 대조, 메일 왕복, CP949 표·OG 이미지 생성
 test/           단위·ZIP 바이트·사이트·메일 스크립트 테스트 (node:test)
@@ -180,6 +180,7 @@ Worker 설정은 [wrangler.jsonc](wrangler.jsonc)에 있습니다. 지금은 Wor
 | Node | `.nvmrc`의 22 |
 
 - 사이트 주소는 [site/site.json](site/site.json)의 `url`(지금 `https://hangeul-filename-fixer-web.hs827.workers.dev`, 2026-10-19 첫 배포에서 실제 주소와 같음을 확인)입니다. 도메인을 연결하면 여기를 그 주소로 바꾸세요(빌드 변수 `SITE_URL`로 덮어써도 됩니다).
+- 문의 이메일은 [site/site.json](site/site.json)의 `email`입니다. 머리글의 "문의"와 문의·개인정보처리방침 페이지가 이 주소를 씁니다.
 - 응답 헤더(CSP 등)는 [site/public/_headers](site/public/_headers)에서, 404는 `dist/404.html`(`not_found_handling: "404-page"`)에서 나옵니다. `/why`는 `/why/`로 이동합니다.
 - Cloudflare 빌드 이미지(Ubuntu)에는 Python과 unzip이 있어 그 교차 확인 테스트도 빌드 때 돕니다(unzip은 `C.UTF-8` 로케일로 실행). bsdtar·ditto·Swift가 필요한 테스트는 macOS에서만 돌고 빌드 때는 건너뜁니다.
 - **미리보기(non-production) 빌드는 꺼 두세요.** 켜 두면 main이 아닌 브랜치를 push할 때마다 공개 미리보기 주소가 생깁니다. 이 저장소는 feature 브랜치를 push하지 않는 흐름입니다.

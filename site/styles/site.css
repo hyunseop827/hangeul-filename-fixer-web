@@ -1,7 +1,8 @@
 /*
-  Light and dark follow the system. The palette is the macOS app's (Theme.swift in hyunseop827/hangeul-filename-fixer):
-  indigo #4F46E5 on white cards over a pale slate page, and its dark counterparts. Colors meet WCAG AA against the
-  backgrounds they are used on.
+  Light and dark follow the system unless the visitor picks one in the header's theme menu (src/app/theme.js sets
+  data-theme="light" or "dark" on <html>). The palette is the macOS app's (Theme.swift in
+  hyunseop827/hangeul-filename-fixer): indigo #4F46E5 on white cards over a pale slate page, and its dark
+  counterparts. Colors meet WCAG AA against the backgrounds they are used on.
 */
 :root {
   color-scheme: light dark;
@@ -48,8 +49,14 @@
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* The dark palette twice, word for word (test/site.test.js compares them): for the system's dark mode, and for a
+   visitor who picked dark. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0f172a;
     --surface: #1e293b;
     --surface-muted: #273449;
@@ -81,6 +88,40 @@
     --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.35), 0 14px 32px rgb(0 0 0 / 0.4);
     --shadow-hero: 0 18px 48px rgb(0 0 0 / 0.45);
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --surface-muted: #273449;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --border: #334155;
+  --border-strong: #475569;
+  --accent: #a5b4fc;
+  --accent-hover: #c7d2fe;
+  --accent-fill: #818cf8;
+  --accent-fill-hover: #a5b4fc;
+  --accent-text: #0f172a;
+  --accent-soft: #312e81;
+  --focus: #a5b4fc;
+  --hero-from: #312e81;
+  --hero-to: #1e3a8a;
+  --hero-chip: rgb(255 255 255 / 0.1);
+  --mark-bg: #4d3b00;
+  --mark-text: #ffe08a;
+  --chip-bg: #312e81;
+  --chip-text: #c7d2fe;
+  --warn-bg: #3f2e05;
+  --warn-text: #ffd584;
+  --muted-chip-bg: #273449;
+  --muted-chip-text: #cbd5e1;
+  --ok-bg: #0f3b2a;
+  --ok-text: #4ade80;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px rgb(0 0 0 / 0.3);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.35), 0 14px 32px rgb(0 0 0 / 0.4);
+  --shadow-hero: 0 18px 48px rgb(0 0 0 / 0.45);
 }
 
 *,
@@ -176,7 +217,7 @@ h3 {
 .site-footer,
 main {
   width: 100%;
-  max-width: 1040px;
+  max-width: 1160px;
   margin: 0 auto;
   padding: 0 16px;
 }
@@ -231,6 +272,76 @@ main {
 .site-nav a[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The theme menu: a native select drawn as a pill, the choice's icon on its left (noscript.css hides it). */
+.theme-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.theme-switch select {
+  height: 36px;
+  margin: 0;
+  padding: 0 30px 0 34px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.theme-switch select:hover {
+  border-color: var(--border-strong);
+}
+
+.theme-switch option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.theme-switch svg {
+  position: absolute;
+  pointer-events: none;
+}
+
+.theme-icon {
+  display: none;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+}
+
+:root:not([data-theme]) .theme-icon.is-system,
+:root[data-theme="light"] .theme-icon.is-light,
+:root[data-theme="dark"] .theme-icon.is-dark {
+  display: block;
+}
+
+.theme-chevron {
+  right: 11px;
+  width: 12px;
+  height: 12px;
+}
+
+/* Touch screens: iOS zooms into a form control whose text is smaller than 16px when it is tapped. */
+@media (pointer: coarse) {
+  .theme-switch select {
+    font-size: 16px;
+  }
 }
 
 .site-footer {
@@ -342,20 +453,6 @@ a.button.primary:hover {
   text-decoration: underline;
   text-underline-offset: 0.18em;
   cursor: pointer;
-}
-
-.more-link {
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.more-link::after {
-  content: " →";
-  content: " →" / "";
-}
-
-.more-link:hover {
-  text-decoration: underline;
 }
 
 /* Articles */
@@ -535,7 +632,7 @@ a.button.primary:hover {
   font-size: 20px;
 }
 
-/* The articles as cards: the home page's guide list and the list under every article. */
+/* The articles as cards, under every article. */
 .article-list {
   display: grid;
   gap: 12px;
@@ -611,12 +708,6 @@ a.button.primary:hover {
   }
 }
 
-@media (min-width: 960px) {
-  .guides .article-list {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
 /* Tool page: the blue hero with the drop zone */
 
 .hero {
@@ -641,12 +732,12 @@ a.button.primary:hover {
 
 @media (min-width: 860px) {
   .hero-top {
-    grid-template-columns: 1fr 220px;
+    grid-template-columns: 1fr 180px;
   }
 
   .hero-art {
     display: block;
-    width: 220px;
+    width: 180px;
     height: auto;
   }
 }
@@ -992,351 +1083,90 @@ mark.jamo {
   margin-top: 10px;
 }
 
-/* Tool page: the sections under the tool, written like the macOS app's README */
+/* Tool page: the tool, and beside it (below it on narrow screens) the questions and the help articles */
 
-.section {
-  margin-top: 72px;
-}
-
-.section > h2,
-.section-head h2 {
-  margin: 0 0 8px;
-  font-size: clamp(23px, 3.6vw, 30px);
-  line-height: 1.3;
-}
-
-.section-lead {
-  margin: 0 0 24px;
-  color: var(--text-muted);
-  font-size: 17px;
-}
-
-.eyebrow {
-  margin: 0 0 6px;
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.card-grid {
+.tool {
   display: grid;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 28px;
+  align-items: start;
 }
 
-@media (min-width: 680px) {
-  .card-grid {
-    grid-template-columns: 1fr 1fr;
+.tool-main {
+  min-width: 0;
+}
+
+.tool-side {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1000px) {
+  .tool {
+    grid-template-columns: minmax(0, 1fr) 340px;
   }
 }
 
-@media (min-width: 960px) {
-  .card-grid.three {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-.card {
-  padding: 22px;
+.side-card {
+  padding: 20px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
 
-.card h3 {
-  margin: 0 0 6px;
-  font-size: 18px;
-  line-height: 1.4;
-}
-
-.card p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 15px;
-  line-height: 1.65;
-}
-
-.card .card-icon {
-  display: block;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 14px;
-  padding: 11px;
-  border-radius: 14px;
-  background: var(--accent-soft);
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* "이런 적 있지 않나요?": the text beside the same name seen three ways, as the app shows it. */
-.story {
-  display: grid;
-  gap: 28px;
-  align-items: center;
-}
-
-@media (min-width: 900px) {
-  .story {
-    grid-template-columns: 1fr 1.1fr;
-    gap: 48px;
-  }
-}
-
-.story-text p {
-  margin: 0 0 14px;
+.side-card h2 {
+  margin: 0 0 10px;
   font-size: 17px;
 }
 
-.name-flow {
+/* The help articles by title. */
+.title-list {
   margin: 0;
-  padding: 22px;
-  border: 1px solid var(--border);
-  border-radius: 24px;
-  background: var(--surface);
-  box-shadow: var(--shadow-lift);
-  list-style: none;
-}
-
-.name-card {
-  display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 4px 14px;
-  align-items: center;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-}
-
-.name-card + .name-card {
-  position: relative;
-  margin-top: 30px;
-}
-
-/* The arrow between two cards; the "/ ''" alternative keeps it out of what screen readers say. */
-.name-card + .name-card::before {
-  content: "↓";
-  content: "↓" / "";
-  position: absolute;
-  top: -27px;
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--text-muted);
-  font-size: 18px;
-  line-height: 24px;
-}
-
-.name-card .file-icon {
-  grid-row: span 2;
-  width: 44px;
-  height: 44px;
-}
-
-/* A file icon on the app's HWP tile: green paper with a label. */
-.file-icon .tile {
-  fill: var(--ok-bg);
-}
-
-.file-icon .page {
-  fill: #ffffff;
-  stroke: #10b981;
-  stroke-width: 1.5;
-}
-
-.file-icon .fold {
-  fill: none;
-  stroke: #10b981;
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-
-.file-icon .badge {
-  fill: #047857;
-}
-
-.file-icon .badge-text {
-  fill: #ffffff;
-  font-size: 7px;
-  font-weight: 800;
-  text-anchor: middle;
-}
-
-.name-card-label {
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.name-card-name {
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.45;
-}
-
-.name-card.is-broken .name-card-label {
-  color: var(--warn-text);
-}
-
-.name-card.is-fixed {
-  border-color: var(--ok-text);
-  background: var(--ok-bg);
-}
-
-.name-card.is-fixed .name-card-label {
-  color: var(--ok-text);
-}
-
-/* "사용법": three numbered steps. */
-.step-list {
-  counter-reset: step;
-}
-
-.step-list li {
-  counter-increment: step;
-}
-
-.step-list li::before {
-  content: counter(step);
-  content: counter(step) / "";
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  margin-bottom: 14px;
-  border-radius: 50%;
-  background: var(--accent-fill);
-  color: var(--accent-text);
-  font-size: 17px;
-  font-weight: 800;
-}
-
-/* "이렇게 고쳐 드려요": each rule with a before → after example. */
-.rule-example {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 12px !important;
-}
-
-.rule-example .before,
-.rule-example .after {
-  padding: 2px 9px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.rule-example .before {
-  background: var(--warn-bg);
-  color: var(--warn-text);
-}
-
-.rule-example .after {
-  background: var(--chip-bg);
-  color: var(--chip-text);
-}
-
-.rule-example .arrow {
-  color: var(--text-muted);
-}
-
-/* "메일로 보낼 때는": the text beside the results of the June test. */
-.mail {
-  display: grid;
-  gap: 24px;
-}
-
-@media (min-width: 900px) {
-  .mail {
-    grid-template-columns: 1.2fr 1fr;
-    gap: 40px;
-    align-items: start;
-  }
-}
-
-.mail-text p {
-  margin: 0 0 14px;
-  font-size: 17px;
-}
-
-.mail-results {
-  margin: 0;
-  padding: 8px 20px 14px;
-}
-
-.mail-results h3 {
-  margin: 10px 0 8px;
-  font-size: 15px;
-}
-
-.mail-results ul {
-  margin: 0 0 8px;
   padding: 0;
   list-style: none;
 }
 
-.mail-results li {
+.title-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.title-list a {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--border);
+  padding: 10px 2px;
+  color: var(--text);
   font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: none;
 }
 
-.mail-results li:first-child {
-  border-top: 0;
-}
-
-.mail-results strong {
+/* The "/ ''" alternative keeps the arrow out of what screen readers say. */
+.title-list a::after {
+  content: "›";
+  content: "›" / "";
   flex: none;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-size: 13px;
-  line-height: 1.8;
+  color: var(--text-muted);
 }
 
-.mail-results .is-ok strong {
-  background: var(--ok-bg);
-  color: var(--ok-text);
+.title-list a:hover {
+  color: var(--accent);
 }
 
-.mail-results .is-broken strong {
-  background: var(--warn-bg);
-  color: var(--warn-text);
-}
-
-.mail-results .small {
-  margin: 4px 0 0;
-}
-
-/* "자주 묻는 질문": questions that open in place. */
-.faq-list {
-  display: grid;
-  gap: 10px;
-}
-
-.faq-list details {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+/* "궁금한 점": questions that open in place. */
+.faq-list details + details {
+  border-top: 1px solid var(--border);
 }
 
 .faq-list summary {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px;
-  font-size: 16px;
-  font-weight: 700;
+  gap: 12px;
+  padding: 10px 2px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
   cursor: pointer;
   list-style: none;
 }
@@ -1350,9 +1180,9 @@ mark.jamo {
   content: "+" / "";
   flex: none;
   color: var(--accent);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 400;
-  line-height: 1.1;
+  line-height: 1;
 }
 
 .faq-list details[open] summary::after {
@@ -1362,14 +1192,58 @@ mark.jamo {
 
 .faq-list details p {
   margin: 0;
-  padding: 0 20px 18px;
+  padding: 0 2px 12px;
   color: var(--text-muted);
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.65;
 }
 
 /* Phones */
 
 @media (max-width: 640px) {
+  .site-name {
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .site-name .logo {
+    width: 28px;
+    height: 28px;
+  }
+
+  .site-nav a {
+    padding: 6px 9px;
+  }
+
+  .header-tools {
+    gap: 4px;
+  }
+
+  /* Only the icon: the select keeps its width for the tap and its text for screen readers. */
+  .theme-switch select {
+    width: 38px;
+    padding: 0;
+    color: transparent;
+  }
+
+  .theme-icon {
+    left: 11px;
+  }
+
+  .theme-chevron {
+    display: none;
+  }
+
+  /* High-contrast modes would paint the hidden text over the icon. */
+  @media (forced-colors: active) {
+    .theme-switch select {
+      border-color: CanvasText;
+      background: Canvas;
+      color: transparent;
+      forced-color-adjust: none;
+    }
+  }
+
   .hero {
     padding: 28px 18px 22px;
     border-radius: 22px;
@@ -1388,32 +1262,10 @@ mark.jamo {
     font-size: 14px;
   }
 
-  .section {
-    margin-top: 56px;
-  }
-
   .article {
     padding: 22px 18px 26px;
     border-radius: 20px;
     font-size: 16px;
-  }
-
-  .name-flow {
-    padding: 14px;
-  }
-
-  .name-card {
-    grid-template-columns: 36px 1fr;
-    padding: 12px;
-  }
-
-  .name-card .file-icon {
-    width: 36px;
-    height: 36px;
-  }
-
-  .name-card-name {
-    font-size: 15px;
   }
 
   /* On narrow screens each row of the result table is a card. */

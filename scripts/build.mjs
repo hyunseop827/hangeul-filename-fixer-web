@@ -11,8 +11,12 @@
 //   name for menus), published and updated (YYYY-MM-DD), script (a module under src/), file (an output file name
 //   instead of /path/index.html, for 404.html), noindex.
 // - Articles get the article frame: ad slots above and below, the date, a box leading to the tool, other articles.
-// - "<!-- mail-test-table -->" in a page is replaced by the table of site/data/mail-test.json, and
-//   "<!-- article-list -->" by links to the articles.
+// - "<!-- mail-test-table -->" in a page is replaced by the table of site/data/mail-test.json,
+//   "<!-- article-list -->" by the articles as cards, "<!-- article-titles -->" by their titles only, and
+//   "<!-- contact-email -->" by a mail link to "email" in site/site.json (the header's 문의 links there too).
+// - Every page's header has the theme menu (자동, 라이트, 다크) of src/app/theme.js, a classic script in <head> that
+//   applies the stored choice before the page is drawn. Without JavaScript the menu would do nothing, so
+//   site/styles/noscript.css hides it.
 // - Every page gets a canonical URL, Open Graph and Twitter tags, and JSON-LD; sitemap.xml and robots.txt are
 //   written from the same list.
 // - "indexable": false in site/site.json keeps the whole site out of search engines (while the articles are being
@@ -30,13 +34,31 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const site = join(root, "site");
-/** @type {{ name: string, url: string, indexable: boolean, author: { name: string, url: string }, articles: string[], footer: string[] }} */
+/** @type {{ name: string, url: string, indexable: boolean, author: { name: string, url: string }, email: string, articles: string[], footer: string[] }} */
 const config = JSON.parse(readFileSync(join(site, "site.json"), "utf8"));
 const indexable = indexSetting(process.env.INDEXABLE, config.indexable);
 const dist = resolve(root, process.env.DIST_DIR || "dist");
 const siteUrl = siteOrigin(process.env.SITE_URL || config.url);
+// A typo here would send every question nowhere (or add a cc, through "?cc="), so the build stops on anything that
+// is not a plain address.
+if (typeof config.email !== "string" || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(config.email)) {
+  throw new Error(`"email" in site/site.json must be an e-mail address (got ${JSON.stringify(config.email)})`);
+}
+const mailto = `mailto:${escapeHtml(config.email)}`;
+const mailLink = `<a href="${mailto}">${escapeHtml(config.email)}</a>`;
 // The site's mark, drawn after the macOS app's icon: a page with 한 and a green check on the app's indigo.
 const logo = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 6h8.5l5.5 5.5V24a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="#fff"/><path d="M18.5 6v5.5H24z" fill="#c7d2fe"/><text x="15.5" y="22" fill="#1e2a4a" font-size="10" font-weight="800" text-anchor="middle">한</text><circle cx="24" cy="24" r="5.5" fill="#16a34a" stroke="#4f46e5" stroke-width="1.5"/><path d="m21.6 24 1.6 1.6 3-3.2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+// The theme menu: a native select, so it opens the system's own menu and works with a keyboard and screen readers.
+// The icon shows the choice (site.css picks it from data-theme on <html>); a phone shows only the icon. Without
+// autocomplete="off", a browser that reloads a page on Back would put the menu's old value back over theme.js's.
+const themeSwitch = `<div class="theme-switch">
+    <svg class="theme-icon is-system" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+    <svg class="theme-icon is-light" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3.05 3.05l1.06 1.06M11.89 11.89l1.06 1.06M3.05 12.95l1.06-1.06M11.89 4.11l1.06-1.06"/></g></svg>
+    <svg class="theme-icon is-dark" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    <select id="theme-select" aria-label="화면 테마" title="화면 테마" autocomplete="off"><option value="system">자동</option><option value="light">라이트</option><option value="dark">다크</option></select>
+    <svg class="theme-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>`;
 
 /**
  * @typedef {object} PageMeta
@@ -128,8 +150,11 @@ function readPage(file) {
 function layout(page) {
   const fullTitle = page.path === "/" ? page.title : `${page.title} · ${config.name}`;
   const url = `${siteUrl}${page.path}`;
-  const content = (page.type === "article" ? articleFrame(page) : page.body).replace("<!-- article-list -->", () => articleList(page.path));
-  const navLinks = ["/why/", "/gmail-chrome/", "/mac-app/"].map((path) => link(path, byPath.get(path)?.nav ?? path, page.path));
+  const content = (page.type === "article" ? articleFrame(page) : page.body)
+    .replace("<!-- article-list -->", () => articleList(page.path))
+    .replace("<!-- article-titles -->", () => articleTitles(page.path))
+    .replaceAll("<!-- contact-email -->", () => mailLink);
+  const navLinks = [link("/mac-app/", byPath.get("/mac-app/")?.nav ?? "Mac 앱", page.path), `<a href="${mailto}">문의</a>`];
   const footerLinks = [...config.articles, ...config.footer].map((path) => `<li>${link(path, byPath.get(path)?.nav ?? path, page.path)}</li>`);
 
   return `<!doctype html>
@@ -153,12 +178,17 @@ ${page.noindex ? `<meta name="robots" content="noindex">\n` : `${indexable ? "" 
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/site.css">
+<script src="/assets/js/app/theme.js"></script>
+<noscript><link rel="stylesheet" href="/assets/noscript.css"></noscript>
 ${page.noindex ? "" : `<script type="application/ld+json">${jsonLd(page, url)}</script>\n`}${page.script ? moduleTags(page.script) : ""}</head>
 <body>
 <a class="skip-link" href="#main">본문으로 건너뛰기</a>
 <header class="site-header">
   <a class="site-name" href="/">${logo}<span>${escapeHtml(config.name)}</span></a>
-  <nav class="site-nav" aria-label="설명 글">${navLinks.join("")}</nav>
+  <div class="header-tools">
+  <nav class="site-nav" aria-label="바로 가기">${navLinks.join("")}</nav>
+  ${themeSwitch}
+  </div>
 </header>
 ${content}
 <footer class="site-footer">
@@ -180,6 +210,15 @@ function articleList(current) {
   return `<ul class="article-list">\n${items.join("\n")}\n</ul>`;
 }
 
+/** The articles' titles only, as a short list; the current page is left out. @param {string} current */
+function articleTitles(current) {
+  const items = config.articles
+    .filter((path) => path !== current)
+    .map((path) => byPath.get(path))
+    .map((other) => `<li><a href="${other.path}">${escapeHtml(other.title)}</a></li>`);
+  return `<ul class="title-list">\n${items.join("\n")}\n</ul>`;
+}
+
 /** @param {Page} page */
 function articleFrame(page) {
   return `<main id="main" class="article-page">
@@ -188,7 +227,7 @@ function articleFrame(page) {
 <div class="ad-slot" data-slot="article-top"></div>
 ${page.body}
 ${page.updated ? `<p class="updated">마지막으로 고친 날: <time datetime="${page.updated}">${koreanDate(page.updated)}</time></p>\n` : ""}<aside class="cta" aria-label="도구로 가기">
-  <p><strong>파일 이름을 지금 고치려면</strong> 파일·폴더·ZIP을 넣으면 Windows에서도 그대로 보이는 이름으로 고친 ZIP을 바로 받습니다. 파일은 서버로 전송되지 않습니다.</p>
+  <p><strong>지금 바로 고쳐 보세요</strong> 파일·폴더·ZIP을 넣으면 Windows용 이름으로 고친 ZIP을 드려요.</p>
   <a class="button primary" href="/">한글 파일명 정리기 열기</a>
 </aside>
 <div class="ad-slot" data-slot="article-bottom"></div>
