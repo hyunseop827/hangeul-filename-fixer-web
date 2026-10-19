@@ -276,19 +276,23 @@ export function checkReceived({ sent, entries, raw, gmailFilename, downloaded })
 
 /**
  * Writes the result into the /mail-test/ table (the script's row for this kind of run) and moves the page's date.
+ * The row is the script's own row for that account or, when there is none, another "Gmail API" row for it (one sent
+ * some other way through the API), which then gets the script's label.
  * @param {{ result: "ok" | "failed", date: string, checks: Check[], entries: string[], sameAccount: boolean }} outcome
  * @param {{ data: string, page: string }} files site/data/mail-test.json and site/pages/mail-test.html
  */
 export function updateMailTest(outcome, files) {
   const data = JSON.parse(readFileSync(files.data, "utf8"));
   const service = outcome.sameAccount ? "Gmail (같은 계정으로)" : "Gmail (다른 계정으로)";
-  let row = data.rows.find(
-    (candidate) => candidate.browser === "Gmail API (스크립트)" && candidate.service === service && candidate.attached === "이 사이트의 fixed-files.zip"
-  );
+  const forThisRun = (candidate) => candidate.service === service && candidate.attached === "이 사이트의 fixed-files.zip";
+  let row =
+    data.rows.find((candidate) => forThisRun(candidate) && candidate.browser === "Gmail API (스크립트)") ??
+    data.rows.find((candidate) => forThisRun(candidate) && candidate.browser.startsWith("Gmail API"));
   if (!row) {
     row = { browser: "Gmail API (스크립트)", service, attached: "이 사이트의 fixed-files.zip" };
     data.rows.push(row);
   }
+  row.browser = "Gmail API (스크립트)";
   const failed = outcome.checks.filter((check) => !check.ok).map((check) => checkLabels[check.id] ?? check.id);
   const basis = outcome.sameAccount ? "Gmail에 저장된 메일 원본 기준(보낸 메일과 같은 메시지일 수 있음)" : "다른 계정이 받은 메일 원본 기준";
   row.result = outcome.result;

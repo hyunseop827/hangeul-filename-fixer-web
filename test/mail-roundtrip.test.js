@@ -133,8 +133,13 @@ describe("updating the /mail-test/ table", () => {
       const files = { data: join(folder, "mail-test.json"), page: join(folder, "mail-test.html") };
       copyFileSync(join(root, "site", "data", "mail-test.json"), files.data);
       copyFileSync(join(root, "site", "pages", "mail-test.html"), files.page);
-      const scriptRows = (data) => data.rows.filter((candidate) => candidate.browser === "Gmail API (스크립트)");
-      const before = scriptRows(JSON.parse(readFileSync(files.data, "utf8"))).length;
+      // A same-account row sent some other way through the API, which the script takes over.
+      const start = JSON.parse(readFileSync(files.data, "utf8"));
+      const sameRow = start.rows.find((candidate) => candidate.browser.startsWith("Gmail API") && candidate.service === "Gmail (같은 계정으로)");
+      sameRow.browser = "Gmail API (연동 앱)";
+      writeFileSync(files.data, JSON.stringify(start));
+      const scriptRows = (data) => data.rows.filter((candidate) => candidate.browser.startsWith("Gmail API"));
+      const before = scriptRows(start).length;
 
       updateMailTest({ result: "ok", date: "2026-10-20", checks: [{ id: "zip-inspect", ok: true, detail: "" }], entries: ["a.txt"], sameAccount: false }, files);
       const data = JSON.parse(readFileSync(files.data, "utf8"));
@@ -149,6 +154,8 @@ describe("updating the /mail-test/ table", () => {
       updateMailTest({ result: "failed", date: "2026-10-21", checks: [{ id: "disposition-filename", ok: false, detail: "" }], entries: [], sameAccount: true }, files);
       const again = JSON.parse(readFileSync(files.data, "utf8"));
       assert.equal(scriptRows(again).length, before, "rows are updated, not added");
+      assert.equal(again.rows.length, start.rows.length, "no row is added");
+      assert.ok(scriptRows(again).every((candidate) => candidate.browser === "Gmail API (스크립트)"), "a row the script wrote has its label");
       assert.equal(
         scriptRows(again).find((candidate) => candidate.service === "Gmail (같은 계정으로)").note,
         "Gmail에 저장된 메일 원본 기준(보낸 메일과 같은 메시지일 수 있음), 통과하지 못한 검사: Content-Disposition의 파일 이름"

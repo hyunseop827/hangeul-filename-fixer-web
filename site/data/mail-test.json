@@ -36,6 +36,15 @@
       "checked": "2026년 6월, 기존 Mac 앱으로"
     },
     {
+      "browser": "Gmail API (연동 앱)",
+      "service": "Gmail (같은 계정으로)",
+      "attached": "이 사이트의 fixed-files.zip",
+      "result": "ok",
+      "evidence": "script",
+      "checked": "2026-10-19",
+      "note": "브라우저를 거치지 않고, 스크립트 대신 Gmail API를 쓰는 연동 앱으로 내 주소에 보낸 뒤 받은 메일의 원본을 스크립트의 검사 코드로 확인(같은 계정이라 보낸 메일과 같은 메시지일 수 있음): 첨부 이름이 fixed-files.zip 그대로이고, 원본 속 첨부가 보낸 ZIP과 바이트까지 같으며 안의 이름 7개가 모두 완성형. 검사 9개 중 8개 통과(첨부를 따로 내려받아 비교하는 검사는 하지 못함)"
+    },
+    {
       "browser": "Gmail API (스크립트)",
       "service": "Gmail (다른 계정으로)",
       "attached": "이 사이트의 fixed-files.zip",
@@ -43,15 +52,6 @@
       "evidence": "script",
       "checked": "확인 예정",
       "note": "다른 Gmail 계정이 받은 메일 원본의 첨부 이름과, 내려받은 ZIP 안의 이름을 프로그램으로 검사할 예정"
-    },
-    {
-      "browser": "Gmail API (스크립트)",
-      "service": "Gmail (같은 계정으로)",
-      "attached": "이 사이트의 fixed-files.zip",
-      "result": "ok",
-      "evidence": "script",
-      "checked": "2026-10-19",
-      "note": "브라우저를 거치지 않고 Gmail API로 내 주소에 보낸 메일의 원본 기준(같은 계정이라 보낸 메일과 같은 메시지일 수 있음): 첨부 이름이 fixed-files.zip 그대로이고, 원본 속 첨부가 보낸 ZIP과 바이트까지 같으며 안의 이름 7개가 모두 완성형. 검사 9개 중 8개 통과(첨부를 따로 내려받아 비교하는 검사는 하지 못함)"
     },
     {
       "browser": "Chrome (Mac)",

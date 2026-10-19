@@ -168,7 +168,7 @@ node scripts/mail-roundtrip.mjs --send --to 다른주소@gmail.com
 - 기본으로 보내는 ZIP은 Mac식 이름(NFD 한글, 금지 문자, 예약 이름, 폴더)을 사이트와 같은 코드로 정리해 만든 것입니다. 사이트에서 실제로 받은 ZIP을 보내려면 `--zip ~/Downloads/fixed-files.zip`. 보내기 전에 ZIP 검사기를 통과하지 못하면 보내지 않습니다.
 - 메일을 보내기 전에 토큰·권한·계정을 모두 확인하므로, 설정이 잘못되면 메일이 나가기 전에 멈춥니다. 도착을 기다리는 시간은 `--timeout 초`(기본 90).
 - 결과는 `results/mail-roundtrip/<시각>.json`에 저장됩니다(메일 주소는 저장하지 않고, `--zip`은 파일 이름만 남김). 검사가 모두 통과하면 종료 코드 0, 하나라도 실패하면 1, 실행 오류는 2입니다.
-- `--update-table`을 붙이면 `/mail-test/` 표의 "Gmail API (스크립트)" 줄 중 같은 계정/다른 계정에 맞는 줄([site/data/mail-test.json](site/data/mail-test.json))과 그 페이지의 날짜를 결과로 바꿉니다. 다시 빌드하면 반영됩니다.
+- `--update-table`을 붙이면 `/mail-test/` 표의 "Gmail API" 줄 중 같은 계정/다른 계정에 맞는 줄(스크립트 줄이 없으면 "Gmail API (연동 앱)"처럼 다른 방법으로 보낸 줄을 "Gmail API (스크립트)"로 바꿔 씀)([site/data/mail-test.json](site/data/mail-test.json))과 그 페이지의 날짜를 결과로 바꿉니다. 다시 빌드하면 반영됩니다.
 - 보낸 테스트 메일은 받은편지함에 `[hff-roundtrip]` 제목으로 남습니다. 필요 없으면 직접 지우세요.
 
 이 스크립트는 Gmail이 첨부 이름과 내용을 어떻게 다루는지를 확인합니다. Chrome·Safari 웹 화면에서 직접 첨부하는 경로(Chrome에서 이름이 다시 바뀌는 것으로 보이는 문제)는 API로는 재현되지 않으므로, 브라우저 줄은 사람이 직접 확인해 표에 적습니다.
