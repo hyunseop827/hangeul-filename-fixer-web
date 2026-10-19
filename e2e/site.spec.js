@@ -42,6 +42,104 @@ for (const path of paths) {
   });
 }
 
+// The theme menu's tests read the site name's color, not <body>'s: right after loading, WebKit with a phone's
+// settings reports <body>'s computed style without the page's colors, though it draws them.
+const lightText = "rgb(17, 24, 39)";
+const darkText = "rgb(241, 245, 249)";
+/** @param {import("@playwright/test").Page} page */
+const textColor = (page) => () => page.locator(".site-name").evaluate((name) => getComputedStyle(name).color);
+/** @param {import("@playwright/test").Page} page */
+const colorScheme = (page) => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+/** @param {import("@playwright/test").Page} page */
+const themeMenu = (page) => page.getByRole("combobox", { name: "화면 테마" });
+
+test("the theme menu picks light or dark over the system's, and the choice follows to other pages @mobile", async ({ page }) => {
+  const menu = themeMenu(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await expect(menu).toHaveValue("system");
+  expect(await textColor(page)()).toBe(lightText);
+  expect(await colorScheme(page)).toBe("light dark");
+
+  await menu.selectOption("dark");
+  await expect.poll(textColor(page)).toBe(darkText);
+  await page.goto("/why/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(menu).toHaveValue("dark");
+  expect(await textColor(page)()).toBe(darkText);
+  expect(await colorScheme(page)).toBe("dark");
+
+  // Light on a dark system, then back to the system's.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await menu.selectOption("light");
+  await expect.poll(textColor(page)).toBe(lightText);
+  await page.reload();
+  expect(await textColor(page)()).toBe(lightText);
+  expect(await colorScheme(page)).toBe("light");
+  await menu.selectOption("system");
+  await expect.poll(textColor(page)).toBe(darkText);
+  await page.reload();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+  await expect(menu).toHaveValue("system");
+});
+
+test("going back shows the theme picked on the later page, in the page and in the menu @mobile", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await themeMenu(page).selectOption("dark");
+  await page.goto("/why/");
+  await themeMenu(page).selectOption("light");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(themeMenu(page)).toHaveValue("light");
+  expect(await textColor(page)()).toBe(lightText);
+});
+
+test("a theme picked in another tab reaches this one", async ({ context }) => {
+  const first = await context.newPage();
+  const second = await context.newPage();
+  await first.goto("/");
+  await second.goto("/why/");
+  await themeMenu(second).selectOption("dark");
+  await expect(first.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(themeMenu(first)).toHaveValue("dark");
+  await themeMenu(second).selectOption("system");
+  await expect(first.locator("html")).not.toHaveAttribute("data-theme");
+  await expect(themeMenu(first)).toHaveValue("system");
+});
+
+test("without storage the theme menu still switches the page, and the next page follows the system @mobile", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      }
+    });
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await expect(themeMenu(page)).toHaveValue("system");
+  expect(await textColor(page)()).toBe(darkText);
+  await themeMenu(page).selectOption("light");
+  await expect.poll(textColor(page)).toBe(lightText);
+  await page.goto("/why/");
+  await expect(themeMenu(page)).toHaveValue("system");
+  expect(await textColor(page)()).toBe(darkText);
+  expect(errors).toEqual([]);
+});
+
+test("without JavaScript the theme menu, which could do nothing, is not shown", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "바로 가기" }).getByRole("link", { name: "Mac 앱" })).toBeVisible();
+  await expect(page.locator(".theme-switch")).toBeHidden();
+  await context.close();
+});
+
 test("an unknown address shows the 404 page", async ({ page }) => {
   const response = await page.goto("/no-such-page/");
   expect(response?.status()).toBe(404);

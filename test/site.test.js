@@ -75,6 +75,37 @@ describe("site build", () => {
     assert.ok(!page.includes("ad-slot"), "no ad slot on the tool page");
   });
 
+  test("every page's header links to the Mac app and the contact page and has the theme menu", () => {
+    for (const path of [...pagePaths, "/404.html"]) {
+      const page = path === "/404.html" ? readFileSync(join(dist, "404.html"), "utf8") : html(path);
+      const header = /<header class="site-header">([\s\S]*?)<\/header>/.exec(page)?.[1] ?? "";
+      const links = [...header.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1]);
+      assert.deepEqual(links, ["/", "/mac-app/", "/contact/"], path);
+      assert.match(header, /<select id="theme-select" aria-label="화면 테마"[^>]*><option value="system">자동<\/option><option value="light">라이트<\/option><option value="dark">다크<\/option><\/select>/, path);
+      // A classic script in <head>, so a stored theme is on <html> before anything is drawn.
+      const head = page.slice(0, page.indexOf("</head>"));
+      assert.ok(head.includes('<script src="/assets/js/app/theme.js"></script>'), path);
+      assert.ok(head.includes('<noscript><link rel="stylesheet" href="/assets/noscript.css"></noscript>'), path);
+    }
+  });
+
+  test("the dark palette is the same for the system's dark mode and for a picked dark theme", () => {
+    const css = readFileSync(join(root, "site", "styles", "site.css"), "utf8");
+    const system = /@media \(prefers-color-scheme: dark\) \{\n {2}:root:not\(\[data-theme="light"\]\) \{\n([\s\S]*?)\n {2}\}\n\}/.exec(css)?.[1];
+    const picked = /\n:root\[data-theme="dark"\] \{\n {2}color-scheme: dark;\n([\s\S]*?)\n\}/.exec(css)?.[1];
+    /** @param {string | undefined} block */
+    const declarations = (block) => (block ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+    assert.ok(declarations(system).length >= 20);
+    assert.deepEqual(declarations(picked), declarations(system));
+    // Every color the dark palette sets is one the light palette has (a misspelled name would change nothing).
+    const light = /\n:root \{\n([\s\S]*?)\n\}/.exec(css)?.[1];
+    /** @param {string | undefined} block */
+    const names = (block) => declarations(block).map((line) => line.split(":")[0]);
+    const lightNames = new Set(names(light));
+    assert.ok(lightNames.size >= 20);
+    assert.deepEqual(names(system).filter((name) => !lightNames.has(name)), []);
+  });
+
   test("sitemap.xml lists the indexable pages; robots.txt points to it; 404 is not indexed", () => {
     const sitemap = readFileSync(join(dist, "sitemap.xml"), "utf8");
     const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1].slice(siteUrl.length)).sort();
