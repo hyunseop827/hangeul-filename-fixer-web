@@ -299,7 +299,8 @@ main {
   color: var(--ok-text);
 }
 
-.result-broken strong {
+.result-broken strong,
+.result-failed strong {
   color: var(--warn-text);
 }
 

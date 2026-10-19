@@ -37,12 +37,21 @@
     },
     {
       "browser": "Gmail API (스크립트)",
-      "service": "Gmail",
+      "service": "Gmail (다른 계정으로)",
       "attached": "이 사이트의 fixed-files.zip",
       "result": "pending",
       "evidence": "script",
       "checked": "확인 예정",
-      "note": "받은 메일 원본의 첨부 이름과 ZIP 안의 이름을 프로그램으로 검사할 예정"
+      "note": "다른 Gmail 계정이 받은 메일 원본의 첨부 이름과, 내려받은 ZIP 안의 이름을 프로그램으로 검사할 예정"
+    },
+    {
+      "browser": "Gmail API (스크립트)",
+      "service": "Gmail (같은 계정으로)",
+      "attached": "이 사이트의 fixed-files.zip",
+      "result": "pending",
+      "evidence": "script",
+      "checked": "확인 예정",
+      "note": "내 주소로 보낸 메일 원본을 같은 방식으로 검사할 예정(보낸 메일과 같은 메시지일 수 있어 약한 근거)"
     },
     {
       "browser": "Chrome (Mac)",
