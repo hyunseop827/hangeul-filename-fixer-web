@@ -224,10 +224,10 @@ function sitemap() {
 }
 
 /**
- * @param {{ updated: string, rows: Array<{ browser: string, service: string, attached: string, result: "ok" | "broken" | "pending", evidence: "manual" | "script" | "inference", checked: string, note?: string }> }} data
+ * @param {{ updated: string, rows: Array<{ browser: string, service: string, attached: string, result: "ok" | "broken" | "failed" | "pending", evidence: "manual" | "script" | "inference", checked: string, note?: string }> }} data
  */
 function mailTestTable(data) {
-  const results = { ok: "정상", broken: "깨짐", pending: "확인 예정" };
+  const results = { ok: "정상", broken: "깨짐", failed: "검사 실패", pending: "확인 예정" };
   const evidence = { manual: "사람이 직접", script: "메일 왕복 스크립트", inference: "추론" };
   const rows = data.rows.map(
     (row) => `<tr class="result-${row.result}">
@@ -239,7 +239,7 @@ function mailTestTable(data) {
 </tr>`
   );
   return `<div class="table-scroll"><table class="data-table">
-<caption>메일로 보낸 뒤 Windows에서 본 첨부 파일 이름 (표 갱신: <time datetime="${data.updated}">${koreanDate(data.updated)}</time>)</caption>
+<caption>메일로 보낸 한글 이름 첨부 파일의 확인 결과 (표 갱신: <time datetime="${data.updated}">${koreanDate(data.updated)}</time>)</caption>
 <thead><tr><th scope="col">보낸 방법</th><th scope="col">메일</th><th scope="col">첨부한 것</th><th scope="col">결과</th><th scope="col">확인 방법</th></tr></thead>
 <tbody>
 ${rows.join("\n")}

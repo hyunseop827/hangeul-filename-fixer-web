@@ -8,3 +8,6 @@ playwright-report/
 scripts/mail-roundtrip.local.json
 .claude/scheduled_tasks.lock
 .claude/launch.json
+scripts/mail-roundtrip.client.json
+scripts/mail-roundtrip.receiver.local.json
+client_secret_*.json
