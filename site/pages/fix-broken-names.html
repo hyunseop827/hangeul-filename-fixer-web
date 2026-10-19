@@ -16,18 +16,18 @@
   <li><a href="/">한글 파일명 정리기</a>를 엽니다. Windows든 Mac이든 브라우저면 됩니다.</li>
   <li>이름이 깨진 파일을 끌어다 놓습니다. 여러 개를 한 번에 넣어도 되고, 폴더나 ZIP을 통째로 넣어도 됩니다.</li>
   <li>결과 표에 <strong>자소 분리 N글자</strong>가 나오는지 봅니다. 원래 이름 칸의 노란 부분이 나뉘어 있던 글자입니다.</li>
-  <li><strong>정리된 파일 받기(ZIP)</strong>로 받은 <code>fixed-files.zip</code>을 풀면 원래 한글 이름으로 나옵니다. 오래된 Windows에서 이름이 이상하게 보이면 <strong>구형 Windows용(CP949) ZIP도 함께 받기</strong>를 켜고 받은 ZIP을 쓰세요.</li>
+  <li><strong>정리된 파일 받기(ZIP)</strong>로 받은 <code>fixed-files.zip</code>을 풀면 원래 한글 이름으로 나옵니다. 오래된 Windows에서 이름이 이상하게 보이면 <strong>구형 Windows용(CP949) ZIP도 함께 받기</strong>를 켜고, 함께 받은 <code>fixed-files-cp949.zip</code>을 쓰세요.</li>
 </ol>
 <p>파일은 서버로 전송되지 않고, 모두 지금 쓰는 브라우저 안에서 처리됩니다.</p>
 
 <h2>ZIP을 풀었더니 엉뚱한 글자가 나왔다면</h2>
-<p>이름이 <code>怨쇱젣.hwp</code>나 <code>ÇÑ±Û.hwp</code>처럼 보인다면 ZIP 안의 이름이 다른 인코딩으로 잘못 읽힌 것입니다. 앞의 것은 Mac에서 만든 ZIP(UTF-8 이름)을 한국어 Windows가 옛 인코딩(CP949)으로 읽은 모양이고, 뒤의 것은 한국어 Windows에서 만든 ZIP을 다른 언어의 컴퓨터가 읽은 모양입니다.</p>
+<p>이름이 <code>怨쇱젣.hwp</code>나 <code>ÇÑ±Û.hwp</code>처럼 보인다면 ZIP 안의 이름이 다른 인코딩으로 잘못 읽힌 것입니다. 앞의 것은 UTF-8로 적은 이름(Mac에서 만든 ZIP 등)을 한국어 Windows가 옛 인코딩(CP949)으로 읽은 모양이고, 뒤의 것은 한국어 Windows에서 만든 ZIP을 다른 언어의 컴퓨터가 읽은 모양입니다. ZIP 안의 이름이 자소 분리로 적혀 있었다면 이보다 더 알아보기 어려운 글자로 보입니다.</p>
 <p>이때는 <strong>풀기 전의 ZIP</strong>을 그대로 도구에 넣으세요. 도구가 인코딩을 판별해 한글로 읽고, 결과 표에 <strong>ZIP 이름 CP949 → UTF-8</strong> 같은 이유를 보여 줍니다. 깨진 이름 그대로 다시 압축된 ZIP도 되돌릴 수 있으면 되돌리고 <strong>깨진 이름 복원</strong>으로 표시합니다.</p>
 <p class="note-box">이미 풀어 둔 파일의 엉뚱한 이름은 되돌리지 못합니다. 풀기 전의 ZIP을 넣어 주세요.</p>
 
 <h2>되돌릴 수 없는 경우</h2>
 <ul>
-  <li><strong>물음표나 네모로 바뀐 글자</strong>(<code>?</code>, <code>&#xFFFD;</code>): 원래 글자 정보가 남아 있지 않습니다. 보낸 사람에게 다시 보내 달라고 부탁하세요.</li>
+  <li><strong>물음표로 바뀐 글자</strong>(<code>?</code>, <code>&#xFFFD;</code>): 원래 글자 정보가 남아 있지 않습니다. 보낸 사람에게 다시 보내 달라고 부탁하세요. 네모(<code>□</code>)로 보이는 글자는 글꼴에 그 글자가 없어서일 수 있으니, 먼저 도구에 넣어 보세요.</li>
   <li><strong>낱자를 직접 입력한 이름</strong>: 깨진 이름을 보고 <code>ㅎ</code>, <code>ㅏ</code> 같은 낱자를 그대로 새로 입력했다면 나뉜 한글이 아니라 다른 글자입니다. 도구는 이런 이름을 바꾸지 않으니 직접 고쳐 주세요.</li>
 </ul>
 

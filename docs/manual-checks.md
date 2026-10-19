@@ -51,14 +51,14 @@ npm run manual-kit
 
 ## 4. (선택) 네이버 메일·Daum 메일
 
-2번의 1–4를 네이버 메일과 Daum 메일에서 합니다. 두 곳 모두 메일 화면의 **더보기 → 원본 보기**에서 원본을 볼 수 있습니다(메뉴 이름은 바뀔 수 있음).
+2번의 1–5를 네이버 메일과 Daum 메일에서 합니다. 두 곳 모두 메일 화면의 **더보기 → 원본 보기**에서 원본을 볼 수 있습니다(메뉴 이름은 바뀔 수 있음).
 
 ## 결과 반영
 
-결과(정상/깨짐, 날짜, 환경)를 알려 주면 [site/data/mail-test.json](../site/data/mail-test.json)의 해당 줄을 고칩니다. 해당하는 줄은 아래와 같습니다.
+결과(날짜, 환경, 그리고 2번의 4–5단계가 각각 맞았는지)를 알려 주면 [site/data/mail-test.json](../site/data/mail-test.json)의 해당 줄을 고칩니다. 이 줄들의 **정상**은 받은 메일의 첨부 이름이 `fixed-files.zip` 그대로이고, 두 해시가 같고, `inspect-zip`이 `OK`라는 뜻입니다(`/mail-test/`의 "표 읽는 법"과 같은 기준). 하나라도 틀리면 검사 실패로 적고, 어느 단계인지 함께 적습니다. 해당하는 줄은 아래와 같습니다.
 
 - "Chrome (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip"
 - "Safari (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip"
 - "Chrome (Mac) · 네이버 메일 · Daum 메일 · 이 사이트의 fixed-files.zip"
 
-Windows에서 확인한 결과는 첫 화면 "궁금한 점"과 `/gmail-chrome/`·`/mail-test/`의 "확인하는 중"·"확인 예정" 문구를 고치는 근거가 됩니다.
+Windows에서 확인한 결과(1번)는 `/mail-test/`의 "Windows에서 풀었을 때" 문단에 적고, 첫 화면 "궁금한 점"과 `/why/`·`/gmail-chrome/`의 "확인하는 중" 문구를 고치는 근거로 씁니다.

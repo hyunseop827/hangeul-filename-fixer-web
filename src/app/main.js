@@ -236,7 +236,7 @@ async function downloadArchives() {
     saveBlob(archive, "fixed-files.zip");
     notes.push(`fixed-files.zip을 받았어요 (${formatSize(archive.size)}).`);
     if (archive.size > gmailLimit) {
-      notes.push("25MB가 넘어서 Gmail에 첨부하면 Google Drive 링크로 바뀝니다.");
+      notes.push("25MB가 넘어서 Gmail에 첨부하면 Google Drive 링크로 바뀌어요.");
     }
     let legacy = null;
     if (plan.cp949Entries) {

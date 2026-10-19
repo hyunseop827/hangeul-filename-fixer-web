@@ -73,7 +73,8 @@ async function tableRows(page) {
 }
 
 test("the privacy notice is on the page @mobile", async ({ page }) => {
-  await expect(page.getByText("파일은 서버로 전송되지 않습니다.").first()).toBeVisible();
+  await expect(page.locator(".hero .privacy")).toBeVisible();
+  await expect(page.locator(".hero .privacy")).toContainText("파일은 서버로 보내지 않아요.");
   await expect(page.getByRole("button", { name: "파일 선택" })).toBeVisible();
 });
 
