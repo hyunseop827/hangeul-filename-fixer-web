@@ -24,7 +24,7 @@
 //   sitemap. robots.txt still allows crawling, or crawlers could not see the noindex. Set it to true to publish.
 //   INDEXABLE=true|false overrides it for one build (the tests build both ways).
 // - src/lib and src/app are copied to /assets/js/, site/styles to /assets/, site/public as it is (_headers,
-//   favicon, og.png). The page script's static imports are listed as modulepreload links, so they load in
+//   favicon, og.jpg). The page script's static imports are listed as modulepreload links, so they load in
 //   parallel. There is no web font: Korean system fonts render at once, and a Korean web font delayed the first
 //   paint by seconds on a phone.
 // - Internal links are checked; a link to a file that does not exist fails the build.
@@ -170,7 +170,7 @@ ${page.noindex ? `<meta name="robots" content="noindex">\n` : `${indexable ? "" 
 <meta property="og:title" content="${escapeHtml(page.title)}">
 <meta property="og:description" content="${escapeHtml(page.description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${siteUrl}/og.png">
+<meta property="og:image" content="${siteUrl}/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="한글 파일명 정리기: Mac 한글 파일명을 Windows에서도 안 깨지게">
@@ -266,7 +266,7 @@ function jsonLd(page, url) {
           mainEntityOfPage: url,
           ...(page.published ? { datePublished: page.published } : {}),
           ...(page.updated ? { dateModified: page.updated } : {}),
-          image: `${siteUrl}/og.png`,
+          image: `${siteUrl}/og.jpg`,
           author
         };
   // "<" is escaped so the JSON can never close the script element.

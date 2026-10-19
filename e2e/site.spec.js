@@ -148,9 +148,12 @@ test("an unknown address shows the 404 page", async ({ page }) => {
 });
 
 test("images and other files carry the same search setting", async ({ request }) => {
-  for (const path of ["/og.png", "/assets/site.css", "/robots.txt"]) {
+  for (const path of ["/og.jpg", "/assets/site.css", "/robots.txt"]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     expect(response.headers()["x-robots-tag"], path).toBe(config.indexable === false ? "noindex" : undefined);
+    if (path === "/og.jpg") {
+      expect(response.headers()["content-type"]).toBe("image/jpeg");
+    }
   }
 });

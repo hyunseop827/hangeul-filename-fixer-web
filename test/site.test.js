@@ -35,11 +35,11 @@ describe("site build", () => {
       assert.ok((meta(page, "description") ?? "").length >= 30, `${path}: description`);
       assert.ok(page.includes(`<link rel="canonical" href="${siteUrl}${path}">`), `${path}: canonical`);
       assert.equal(meta(page, "og:url"), `${siteUrl}${path}`, path);
-      assert.equal(meta(page, "og:image"), `${siteUrl}/og.png`, path);
+      assert.equal(meta(page, "og:image"), `${siteUrl}/og.jpg`, path);
       assert.equal(meta(page, "og:locale"), "ko_KR", path);
       assert.equal((page.match(/<h1[ >]/g) ?? []).length, 1, `${path}: one h1`);
     }
-    assert.ok(existsSync(join(dist, "og.png")));
+    assert.ok(existsSync(join(dist, "og.jpg")));
   });
 
   test("JSON-LD parses and cannot end its script element early", () => {

@@ -132,6 +132,26 @@ async function addSources(read) {
   state.sources.push(...sources);
   showMessages(sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`));
   await refresh();
+  if (epoch === state.epoch) {
+    revealResult();
+  }
+}
+
+/**
+ * Scrolls to the result after files were added, when it starts in the lower part of the window (below the tall
+ * drop zone it is easy to miss), or to the messages above it when there are any. Focus stays where it is; the
+ * summary and the messages are announced on their own.
+ */
+function revealResult() {
+  const target = ui.messages.hidden ? ui.result : ui.messages;
+  if (target.hidden || target.getBoundingClientRect().top < window.innerHeight * 0.6) {
+    return;
+  }
+  target.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+}
+
+function scrollBehavior() {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
 function refresh() {
@@ -316,4 +336,9 @@ function showMessages(lines, extra = null) {
   state.messageCount += 1;
   ui.messages.replaceChildren(...lines.map((line) => element("p", {}, [line])), ...(extra ? [extra] : []));
   ui.messages.hidden = lines.length === 0 && !extra;
+  // Messages sit above the result; one that comes while the page is scrolled down to it (after a download) would
+  // otherwise go unseen.
+  if (!ui.messages.hidden && ui.messages.getBoundingClientRect().top < 0) {
+    ui.messages.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
+  }
 }
