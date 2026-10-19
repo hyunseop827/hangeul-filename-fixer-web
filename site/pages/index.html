@@ -10,25 +10,53 @@
 }
 ---
 <main id="main" class="tool">
-  <section class="intro" aria-labelledby="page-title">
-    <h1 id="page-title">한글 파일명, Windows에서도 안 깨지게</h1>
-    <p class="lead">Mac에서 만든 한글 파일명은 Windows에서 <span class="example">ㅎㅏㄴㄱㅡㄹ</span>처럼 풀어져 보일 수 있어요. 파일을 넣으면 Windows에서도 그대로 보이는 이름으로 고쳐 ZIP 하나로 드려요.</p>
+  <section class="hero" aria-labelledby="page-title">
+    <div class="hero-top">
+      <div>
+        <ul class="badges" aria-label="특징">
+          <li>무료</li>
+          <li>설치·가입 없음</li>
+          <li>원본은 그대로</li>
+        </ul>
+        <h1 id="page-title">한글 파일명, Windows에서도 안 깨지게</h1>
+        <p class="hero-lead">Mac에서 만든 파일 이름이 Windows에서 <span class="example">ㅎㅏㄴㄱㅡㄹ</span>처럼 풀어져 보인다면 여기에 넣어 보세요. Windows에서도 그대로 보이는 이름으로 고쳐 ZIP 하나로 드려요.</p>
+      </div>
+      <svg class="hero-art" viewBox="0 0 220 190" aria-hidden="true">
+        <g fill="#ffffff" fill-opacity="0.65" font-size="30" font-weight="700">
+          <text x="2" y="50">ㅎ</text>
+          <text x="30" y="88">ㅏ</text>
+          <text x="0" y="128">ㄴ</text>
+          <text x="28" y="166">ㄱ</text>
+        </g>
+        <g fill="#ffffff" fill-opacity="0.75">
+          <circle cx="58" cy="104" r="2.5"/>
+          <circle cx="66" cy="104" r="2.5"/>
+          <path d="M71 96h4v-6l12 14-12 14v-6h-4z"/>
+        </g>
+        <rect x="92" y="14" width="108" height="140" rx="16" fill="#ffffff"/>
+        <path d="M172 14h12a16 16 0 0 1 16 16v12z" fill="#c7d2fe"/>
+        <text x="146" y="114" fill="#1e2a4a" font-size="66" font-weight="800" text-anchor="middle">한</text>
+        <circle cx="194" cy="156" r="24" fill="#16a34a" stroke="#ffffff" stroke-width="5"/>
+        <path d="m183 156 7 7 14-15" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <section id="drop-zone" class="drop-zone" aria-labelledby="drop-title">
+      <svg class="drop-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 30V8m0 0-8 8m8-8 8 8M8 30v8a2 2 0 0 0 2 2h28a2 2 0 0 0 2-2v-8"/></svg>
+      <p id="drop-title" class="drop-title">파일·폴더·ZIP을 여기에 끌어다 놓으세요</p>
+      <p class="drop-or">또는</p>
+      <div class="drop-buttons">
+        <button type="button" id="pick-files" class="button primary">파일 선택</button>
+        <button type="button" id="pick-folder" class="button secondary">폴더 선택</button>
+      </div>
+      <input type="file" id="file-input" class="visually-hidden" multiple tabindex="-1" aria-hidden="true">
+      <input type="file" id="folder-input" class="visually-hidden" webkitdirectory tabindex="-1" aria-hidden="true">
+    </section>
+
     <p class="privacy">
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z"/></svg>
       <span><strong>파일은 서버로 전송되지 않습니다.</strong> 모든 처리는 이 브라우저 안에서만 일어납니다.</span>
     </p>
-  </section>
-
-  <section id="drop-zone" class="drop-zone" aria-labelledby="drop-title">
-    <svg class="drop-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 30V8m0 0-8 8m8-8 8 8M8 30v8a2 2 0 0 0 2 2h28a2 2 0 0 0 2-2v-8"/></svg>
-    <p id="drop-title" class="drop-title">파일·폴더·ZIP을 여기에 끌어다 놓으세요</p>
-    <p class="drop-or">또는</p>
-    <div class="drop-buttons">
-      <button type="button" id="pick-files" class="button secondary">파일 선택</button>
-      <button type="button" id="pick-folder" class="button secondary">폴더 선택</button>
-    </div>
-    <input type="file" id="file-input" class="visually-hidden" multiple tabindex="-1" aria-hidden="true">
-    <input type="file" id="folder-input" class="visually-hidden" webkitdirectory tabindex="-1" aria-hidden="true">
   </section>
 
   <div id="messages" class="messages" role="status" aria-live="polite" hidden></div>
@@ -67,10 +95,172 @@
     <p class="note">원래 이름은 브라우저가 알려준 대로 보여요. 브라우저에 따라 이미 정리된 모양으로 보일 수 있지만, 받는 ZIP에는 언제나 Windows용 이름이 들어갑니다. 바뀐 이유를 누르면 설명이 나와요.</p>
   </section>
 
-  <section class="learn-more" aria-labelledby="learn-more-title">
-    <h2 id="learn-more-title">더 알아보기</h2>
-    <!-- article-list -->
+  <noscript><p class="messages">이 도구는 JavaScript가 필요합니다. 파일은 여전히 이 브라우저 밖으로 나가지 않습니다.</p></noscript>
+
+  <section class="section story" aria-labelledby="story-title">
+    <div class="story-text">
+      <p class="eyebrow">이런 적 있지 않나요?</p>
+      <h2 id="story-title">내 Mac에서는 멀쩡했는데, 받은 사람은 못 읽는 이름</h2>
+      <p>과제나 서류를 보냈더니 교수님이나 회사의 Windows 컴퓨터에서는 파일 이름이 자음과 모음으로 다 풀어져 보일 때가 있어요.</p>
+      <p>글자가 망가진 건 아니에요. Mac은 한글 이름을 자음·모음으로 나눠(자소 분리) 저장할 때가 많은데, Windows는 이렇게 나뉜 글자를 한 글자로 합쳐 보여 주지 못해서 생기는 일이에요.</p>
+      <p>이 도구는 이름을 Windows가 알아보는 방식(완성형)으로 다시 써서 새 ZIP에 담아 드려요. <strong>원래 파일은 건드리지 않아요.</strong></p>
+      <p><a class="more-link" href="/why/">왜 이런 일이 생기는지 자세히</a></p>
+    </div>
+    <ol class="name-flow" aria-label="같은 파일 이름이 보이는 모습">
+      <li class="name-card">
+        <svg class="file-icon" viewBox="0 0 44 44" aria-hidden="true"><rect class="tile" width="44" height="44" rx="12"/><path class="page" d="M14 8h11l7 7v19a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z"/><path class="fold" d="M25 8v7h7"/><rect class="badge" x="8" y="22" width="18" height="11" rx="3"/><text class="badge-text" x="17" y="30.5">HWP</text></svg>
+        <span class="name-card-label">내 Mac에서 보이는 이름</span>
+        <span class="name-card-name">홍길동_레포트_진짜최종_찐최종.hwp</span>
+      </li>
+      <li class="name-card is-broken">
+        <svg class="file-icon" viewBox="0 0 44 44" aria-hidden="true"><rect class="tile" width="44" height="44" rx="12"/><path class="page" d="M14 8h11l7 7v19a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z"/><path class="fold" d="M25 8v7h7"/><rect class="badge" x="8" y="22" width="18" height="11" rx="3"/><text class="badge-text" x="17" y="30.5">HWP</text></svg>
+        <span class="name-card-label">Windows에서 보일 수 있는 이름</span>
+        <span class="name-card-name"><mark class="jamo">ㅎㅗㅇㄱㅣㄹㄷㅗㅇ</mark>_<mark class="jamo">ㄹㅔㅍㅗㅌㅡ</mark>_<mark class="jamo">ㅈㅣㄴㅉㅏㅊㅚㅈㅗㅇ</mark>_<mark class="jamo">ㅉㅣㄴㅊㅚㅈㅗㅇ</mark>.hwp</span>
+      </li>
+      <li class="name-card is-fixed">
+        <svg class="file-icon" viewBox="0 0 44 44" aria-hidden="true"><rect class="tile" width="44" height="44" rx="12"/><path class="page" d="M14 8h11l7 7v19a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z"/><path class="fold" d="M25 8v7h7"/><rect class="badge" x="8" y="22" width="18" height="11" rx="3"/><text class="badge-text" x="17" y="30.5">HWP</text></svg>
+        <span class="name-card-label">고친 뒤 Windows에서</span>
+        <span class="name-card-name">홍길동_레포트_진짜최종_찐최종.hwp</span>
+      </li>
+    </ol>
   </section>
 
-  <noscript><p class="messages">이 도구는 JavaScript가 필요합니다. 파일은 여전히 이 브라우저 밖으로 나가지 않습니다.</p></noscript>
+  <section class="section" aria-labelledby="howto-title">
+    <p class="eyebrow">사용법</p>
+    <h2 id="howto-title">세 단계면 끝나요</h2>
+    <p class="section-lead">설치할 것도, 가입할 것도 없어요. 이 페이지에서 바로 하면 돼요.</p>
+    <ol class="card-grid three step-list">
+      <li class="card">
+        <h3>넣기</h3>
+        <p>파일·폴더·ZIP을 위 칸에 끌어다 놓거나 <b>파일 선택</b>으로 고르세요. 여러 개도, 폴더째로도 돼요.</p>
+      </li>
+      <li class="card">
+        <h3>확인하기</h3>
+        <p>표에서 원래 이름 → 바뀐 이름 → 바뀐 이유를 한눈에 봐요. 풀어져 있던 글자는 노란색으로 표시돼요.</p>
+      </li>
+      <li class="card">
+        <h3>ZIP 그대로 보내기</h3>
+        <p><code>fixed-files.zip</code>을 받아 <strong>풀지 말고 그대로</strong> 메일에 첨부하세요. ZIP을 받는 제출 사이트라면 거기에도 그대로 올리면 돼요.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="section" aria-labelledby="rules-title">
+    <p class="eyebrow">고치는 것</p>
+    <h2 id="rules-title">이런 이름을 이렇게 고쳐 드려요</h2>
+    <p class="section-lead"><a href="/mac-app/">Mac 앱</a>과 같은 규칙이에요(겹치는 이름에 번호를 붙이는 방식만 조금 달라요). 고칠 게 없는 이름은 그대로 둬요.</p>
+    <ul class="card-grid three">
+      <li class="card">
+        <h3>풀어진 한글 합치기</h3>
+        <p class="rule-example"><span class="before">ㅎㅏㄴㄱㅡㄹ.hwp</span><span class="arrow">→</span><span class="after">한글.hwp</span></p>
+        <p>자음·모음으로 나뉜 이름(NFD)을 한 글자씩 묶인 완성형(NFC)으로 바꿔요.</p>
+      </li>
+      <li class="card">
+        <h3>Windows에서 못 쓰는 문자</h3>
+        <p class="rule-example"><span class="before">보고서:최종?.hwp</span><span class="arrow">→</span><span class="after">보고서_최종_.hwp</span></p>
+        <p><code>\ / : * ? " &lt; &gt; |</code>는 Windows 이름에 쓸 수 없어서 <code>_</code>로 바꿔요.</p>
+      </li>
+      <li class="card">
+        <h3>Windows 예약 이름</h3>
+        <p class="rule-example"><span class="before">CON.txt</span><span class="arrow">→</span><span class="after">_CON.txt</span></p>
+        <p>CON, PRN, AUX, NUL, COM1~9, LPT1~9는 Windows가 따로 쓰는 이름이라 앞에 <code>_</code>를 붙여요.</p>
+      </li>
+      <li class="card">
+        <h3>끝의 마침표와 공백</h3>
+        <p class="rule-example"><span class="before">보고서.</span><span class="arrow">→</span><span class="after">보고서</span></p>
+        <p>Windows는 이름 끝의 마침표와 공백을 지워 버려서, 미리 정리해 둬요.</p>
+      </li>
+      <li class="card">
+        <h3>겹치는 이름에는 번호</h3>
+        <p class="rule-example"><span class="before">보고서.hwp 두 개</span><span class="arrow">→</span><span class="after">보고서 (2).hwp</span></p>
+        <p>고치고 나서 한 폴더 안에서 이름이 겹치면(대소문자는 구별하지 않아요) 두 번째부터 번호를 붙여요. 원래 괜찮던 이름이 먼저예요.</p>
+      </li>
+      <li class="card">
+        <h3>폴더와 ZIP도 통째로</h3>
+        <p class="rule-example"><span class="before">과제 폴더 · 받은 ZIP</span><span class="arrow">→</span><span class="after">fixed-files.zip</span></p>
+        <p>폴더는 구조 그대로, ZIP은 안에 든 이름까지 고쳐요. 예전 Windows에서 만든 ZIP(CP949)의 이름도 읽어요.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="section mail" aria-labelledby="mail-title">
+    <div class="mail-text">
+      <p class="eyebrow">메일 첨부 주의</p>
+      <h2 id="mail-title">메일로 보낼 때는 ZIP 그대로</h2>
+      <p>이름을 고친 파일도 <strong>Chrome으로 Gmail에 하나씩 첨부</strong>하면, 받는 사람의 Windows에서 다시 풀어져 보일 수 있어요. 파일을 고르고 올리는 사이에 이름이 바뀌기 때문이에요.</p>
+      <p>그래서 이 도구는 결과를 ZIP으로 드려요. ZIP 안의 이름은 ZIP 내용의 일부라서, 보내는 길에서 바뀌지 않도록 만든 방식이에요. ZIP으로 보냈을 때의 결과는 확인하는 대로 <a href="/mail-test/">메일 테스트 결과</a>에 올려요.</p>
+      <p><a class="more-link" href="/gmail-chrome/">Chrome + Gmail에서 왜 다시 깨지는지</a></p>
+    </div>
+    <div class="card mail-results">
+      <h3>파일을 하나씩 첨부했을 때</h3>
+      <ul>
+        <li class="is-broken"><span>Chrome + Gmail 웹</span><strong>깨짐</strong></li>
+        <li class="is-ok"><span>Safari + Gmail 웹</span><strong>정상</strong></li>
+        <li class="is-ok"><span>Chrome + 네이버 메일</span><strong>정상</strong></li>
+        <li class="is-ok"><span>Chrome + Daum 메일</span><strong>정상</strong></li>
+      </ul>
+      <p class="small">Mac 앱으로 이름을 고친 파일을 보내 Windows에서 받은 이름을 사람이 직접 확인했어요(2026년 6월).</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="trust-title">
+    <p class="eyebrow">개인정보</p>
+    <h2 id="trust-title">안심하고 쓰세요</h2>
+    <p class="section-lead">파일 이름에는 이름, 학번, 회사 이름처럼 남에게 보이기 싫은 정보가 들어 있곤 하니까요.</p>
+    <ul class="card-grid three">
+      <li class="card">
+        <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <h3>이 브라우저 안에서만</h3>
+        <p>이름을 고치고 ZIP을 만드는 일은 모두 지금 쓰는 브라우저가 해요. 파일은 어디에도 올라가지 않아요.</p>
+      </li>
+      <li class="card">
+        <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h7l4 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M15 3v4h4"/><path d="m9.5 13 2 2 3.5-4"/></svg>
+        <h3>원본은 그대로</h3>
+        <p>내 컴퓨터의 파일은 건드리지 않아요. 고친 이름으로 새 ZIP만 만들어요.</p>
+      </li>
+      <li class="card">
+        <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="m4 4 16 16"/></svg>
+        <h3>가입도 추적도 없이</h3>
+        <p>계정이 없고, 쿠키나 방문 통계 도구도 쓰지 않아요. 자세한 내용은 <a href="/privacy/">개인정보처리방침</a>에 있어요.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="section" aria-labelledby="faq-title">
+    <p class="eyebrow">자주 묻는 질문</p>
+    <h2 id="faq-title">궁금한 점이 있다면</h2>
+    <div class="faq-list">
+      <details>
+        <summary>받는 사람은 ZIP을 어떻게 여나요?</summary>
+        <p>Windows에서 ZIP을 오른쪽 클릭해 <b>모두 압축 풀기</b>를 누르거나, 반디집·7-Zip 같은 압축 프로그램으로 풀면 돼요. ZIP 안의 이름은 'UTF-8로 적었다'는 표시와 함께 적어 두었어요. Windows의 압축 풀기와 압축 프로그램 대부분이 이 표시를 읽을 것으로 보지만, 실제 Windows에서는 아직 확인하는 중이에요.</p>
+      </details>
+      <details>
+        <summary>오래된 Windows에서 ZIP 안의 이름이 깨져요.</summary>
+        <p>오래된 Windows나 압축 프로그램은 UTF-8 표시를 읽지 못할 수 있어요. 결과 화면에서 <b>구형 Windows용(CP949) ZIP도 함께 받기</b>를 켜고 <code>fixed-files-cp949.zip</code>도 같이 보내세요. 이모지처럼 CP949에 없는 글자는 <code>_</code>로 바뀌고, 표에 미리 보여 드려요.</p>
+      </details>
+      <details>
+        <summary>파일 하나만 그대로 받을 수는 없나요?</summary>
+        <p>결과 화면의 <b>파일 그대로 받기</b>를 누르면 표에서 하나씩 받을 수 있어요. 다만 그 파일을 Chrome으로 Gmail에 첨부하면 이름이 다시 풀어질 수 있어서, 메일에는 ZIP을 권해요.</p>
+      </details>
+      <details>
+        <summary>Windows에서 이미 깨진 채로 받은 파일도 고칠 수 있나요?</summary>
+        <p>이름이 자음·모음으로 나뉜 채 저장된 파일이라면 네, 그 파일이나 ZIP을 그대로 넣으면 원래 한글 이름으로 합쳐 드려요. 방법과 예외는 <a href="/fix-broken-names/">깨진 이름 되돌리기</a>에 정리해 두었어요.</p>
+      </details>
+      <details>
+        <summary>휴대폰에서도 되나요?</summary>
+        <p>네. 휴대폰 브라우저에서 <b>파일 선택</b>으로 파일을 골라 ZIP으로 받을 수 있어요. 휴대폰과 태블릿에서는 폴더째 고를 수 없어서 <b>폴더 선택</b> 버튼이 보이지 않아요. 여러 파일이 든 ZIP은 넣을 수 있어요.</p>
+      </details>
+      <details>
+        <summary>Mac 앱과는 뭐가 다른가요?</summary>
+        <p>이름을 고치는 규칙은 같아요(겹치는 이름에 번호를 붙이는 방식만 조금 달라요). Mac 앱은 파일 하나를 골라 Mac 안에 사본을 만들고, 이 사이트는 설치 없이 여러 파일·폴더·ZIP을 한 번에 ZIP으로 만들어요. <a href="/mac-app/">Mac 앱 소개</a>에서 둘을 비교해 두었어요.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="section guides" aria-labelledby="guides-title">
+    <p class="eyebrow">상황별 도움말</p>
+    <h2 id="guides-title">지금 겪는 일에 맞는 글을 골라 보세요</h2>
+    <p class="section-lead">원리부터 메일·제출 사이트에서 조심할 점까지 정리해 두었어요.</p>
+    <!-- article-list -->
+  </section>
 </main>

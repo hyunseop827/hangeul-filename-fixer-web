@@ -35,6 +35,8 @@ const config = JSON.parse(readFileSync(join(site, "site.json"), "utf8"));
 const indexable = indexSetting(process.env.INDEXABLE, config.indexable);
 const dist = resolve(root, process.env.DIST_DIR || "dist");
 const siteUrl = siteOrigin(process.env.SITE_URL || config.url);
+// The site's mark, drawn after the macOS app's icon: a page with 한 and a green check on the app's indigo.
+const logo = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 6h8.5l5.5 5.5V24a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="#fff"/><path d="M18.5 6v5.5H24z" fill="#c7d2fe"/><text x="15.5" y="22" fill="#1e2a4a" font-size="10" font-weight="800" text-anchor="middle">한</text><circle cx="24" cy="24" r="5.5" fill="#16a34a" stroke="#4f46e5" stroke-width="1.5"/><path d="m21.6 24 1.6 1.6 3-3.2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /**
  * @typedef {object} PageMeta
@@ -155,11 +157,12 @@ ${page.noindex ? "" : `<script type="application/ld+json">${jsonLd(page, url)}</
 <body>
 <a class="skip-link" href="#main">본문으로 건너뛰기</a>
 <header class="site-header">
-  <a class="site-name" href="/">${escapeHtml(config.name)}</a>
+  <a class="site-name" href="/">${logo}<span>${escapeHtml(config.name)}</span></a>
   <nav class="site-nav" aria-label="설명 글">${navLinks.join("")}</nav>
 </header>
 ${content}
 <footer class="site-footer">
+  <p class="footer-name">${logo}<span>${escapeHtml(config.name)}</span></p>
   <nav aria-label="사이트 안내"><ul class="footer-links">${footerLinks.join("")}</ul></nav>
   <p>파일은 서버로 전송되지 않습니다. 모든 처리는 이 브라우저 안에서만 일어납니다.</p>
 </footer>
@@ -191,7 +194,7 @@ ${page.updated ? `<p class="updated">마지막으로 고친 날: <time datetime=
 <div class="ad-slot" data-slot="article-bottom"></div>
 </article>
 <nav class="more-articles" aria-labelledby="more-articles-title">
-<h2 id="more-articles-title">다른 글</h2>
+<h2 id="more-articles-title">다른 도움말</h2>
 <!-- article-list -->
 </nav>
 </main>`;

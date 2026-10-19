@@ -11,13 +11,13 @@ const target = fileURLToPath(new URL("../site/public/og.png", import.meta.url));
 const html = `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><style>
   body { margin: 0; width: 1200px; height: 630px; display: flex; flex-direction: column; justify-content: center;
-         padding: 0 88px; box-sizing: border-box; background: #1d4ed8; color: #fff;
-         font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+         padding: 0 88px; box-sizing: border-box; background: linear-gradient(135deg, #4f46e5, #2563eb); color: #fff;
+         font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
   .site { font-size: 30px; font-weight: 700; opacity: 0.85; margin-bottom: 28px; }
-  h1 { margin: 0; font-size: 72px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 800; }
+  h1 { margin: 0; font-size: 72px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
   .demo { margin-top: 40px; display: flex; align-items: center; gap: 24px; font-size: 40px; font-weight: 700; }
   .broken { padding: 6px 16px; border-radius: 12px; background: #fff1b8; color: #6b4200; letter-spacing: 0.06em; }
-  .fixed { padding: 6px 16px; border-radius: 12px; background: #fff; color: #1d4ed8; }
+  .fixed { padding: 6px 16px; border-radius: 12px; background: #fff; color: #4f46e5; }
   .note { margin-top: 40px; font-size: 28px; opacity: 0.9; }
 </style></head><body>
   <div class="site">한글 파일명 정리기</div>
