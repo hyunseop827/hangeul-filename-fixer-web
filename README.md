@@ -84,6 +84,8 @@ npm run serve
 npm test
 ```
 
+Cloudflare 빌드와 같은 검사(`npm test` → `npm run build`)를 한 번에 돌리려면 `npm run check`.
+
 **브라우저 E2E** — 파일 1개·여러 개·폴더(드롭·선택)·ZIP·CP949 옵션·개별 받기·300MB, 내려받은 ZIP을 검사기로 확인, 모든 페이지의 CSP 오류·외부 요청·가로 스크롤. Chromium, WebKit, 모바일 Chrome·Safari에서 돌고, Firefox는 `E2E_FIREFOX=1`일 때만 돕니다(Playwright의 Firefox 빌드가 macOS 27에서 실행되지 않음).
 
 ```bash
@@ -172,17 +174,17 @@ Worker 설정은 [wrangler.jsonc](wrangler.jsonc)에 있습니다. 지금은 Wor
 | Workers Builds 설정 | 값 |
 | --- | --- |
 | Production branch | `main` (push하면 배포) |
-| Build command | `npm test && npm run build` |
+| Build command | `npm run check` (`npm test` → `npm run build`, 테스트가 실패하면 빌드·배포하지 않음) |
 | Deploy command | `npx wrangler deploy` (저장소에 고정한 wrangler 4.151.1을 씀) |
 | Root directory | `/` |
 | Node | `.nvmrc`의 22 |
 
-- 사이트 주소는 [site/site.json](site/site.json)의 `url`(지금 `https://hangeul-filename-fixer-web.hs827.workers.dev`, 다른 프로젝트의 주소에서 추론한 값이라 첫 배포 뒤 대시보드의 실제 주소와 맞는지 확인)입니다. 도메인을 연결하면 여기를 그 주소로 바꾸세요(빌드 변수 `SITE_URL`로 덮어써도 됩니다).
+- 사이트 주소는 [site/site.json](site/site.json)의 `url`(지금 `https://hangeul-filename-fixer-web.hs827.workers.dev`, 2026-10-19 첫 배포에서 실제 주소와 같음을 확인)입니다. 도메인을 연결하면 여기를 그 주소로 바꾸세요(빌드 변수 `SITE_URL`로 덮어써도 됩니다).
 - 응답 헤더(CSP 등)는 [site/public/_headers](site/public/_headers)에서, 404는 `dist/404.html`(`not_found_handling: "404-page"`)에서 나옵니다. `/why`는 `/why/`로 이동합니다.
 - Cloudflare 빌드 이미지(Ubuntu)에는 Python과 unzip이 있어 그 교차 확인 테스트도 빌드 때 돕니다(unzip은 `C.UTF-8` 로케일로 실행). bsdtar·ditto·Swift가 필요한 테스트는 macOS에서만 돌고 빌드 때는 건너뜁니다.
 - **미리보기(non-production) 빌드는 꺼 두세요.** 켜 두면 main이 아닌 브랜치를 push할 때마다 공개 미리보기 주소가 생깁니다. 이 저장소는 feature 브랜치를 push하지 않는 흐름입니다.
 - **Cloudflare Web Analytics는 켜지 마세요.** 개인정보처리방침에 "방문 통계 도구를 쓰지 않는다"고 적혀 있습니다. 광고를 붙일 때도 그 전에 방침을 고쳐야 합니다.
-- 대시보드를 쓰지 않고 내 컴퓨터에서 바로 배포하려면 `npm run deploy`(테스트 → 빌드 → `wrangler deploy`, Cloudflare 로그인 필요).
+- 대시보드를 쓰지 않고 내 컴퓨터에서 바로 배포하려면 `npm run deploy`(`npm run check` → `wrangler deploy`, Cloudflare 로그인 필요).
 
 ### 검색 노출 막기 / 풀기
 

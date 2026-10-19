@@ -10,12 +10,13 @@
     "test:e2e": "playwright test",
     "test:swift-parity": "node scripts/swift-parity.mjs",
     "build": "node scripts/build.mjs",
+    "check": "npm test && npm run build",
     "serve": "node scripts/serve.mjs",
     "inspect-zip": "node scripts/zip-inspect.mjs",
     "gen:cp949": "node scripts/gen-cp949-table.mjs",
     "mail-roundtrip": "node scripts/mail-roundtrip.mjs",
     "dev:worker": "npm run build && wrangler dev --ip 127.0.0.1 --port 8787",
-    "deploy": "npm test && npm run build && wrangler deploy",
+    "deploy": "npm run check && wrangler deploy",
     "test:e2e:workers": "E2E_SERVER=wrangler playwright test"
   },
   "devDependencies": {
