@@ -20,6 +20,9 @@ for (const path of paths) {
 
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
+    // While the site is being proofread ("indexable": false in site/site.json), search engines are told to stay out.
+    expect(response?.headers()["x-robots-tag"]).toBe(config.indexable === false ? "noindex" : undefined);
+    await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(config.indexable === false ? 1 : 0);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByText("파일은 서버로 전송되지 않습니다").first()).toBeVisible();
 

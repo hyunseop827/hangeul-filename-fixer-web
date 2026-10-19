@@ -21,7 +21,8 @@ const html = (path) => readFileSync(join(dist, ...path.split("/").filter(Boolean
 const meta = (page, property) => new RegExp(`<meta (?:property|name)="${property}" content="([^"]*)">`).exec(page)?.[1];
 
 before(() => {
-  execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, SITE_URL: siteUrl, DIST_DIR: dist }, stdio: "pipe" });
+  // The published shape; the review-time shape ("indexable": false) is tested below.
+  execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, SITE_URL: siteUrl, DIST_DIR: dist, INDEXABLE: "true" }, stdio: "pipe" });
 });
 after(() => rmSync(dist, { recursive: true, force: true }));
 
@@ -106,7 +107,7 @@ describe("site address", () => {
   const build = (env) => {
     const out = mkdtempSync(join(tmpdir(), "hff-site-address-"));
     try {
-      execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, ...env }, stdio: "pipe" });
+      execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, INDEXABLE: "true", ...env }, stdio: "pipe" });
       return readFileSync(join(out, "robots.txt"), "utf8");
     } finally {
       rmSync(out, { recursive: true, force: true });
@@ -122,5 +123,30 @@ describe("site address", () => {
   test("an address that is not https:// stops the build", () => {
     assert.throws(() => build({ SITE_URL: "http://example.test" }));
     assert.throws(() => build({ SITE_URL: "example.test" }));
+  });
+});
+
+describe("keeping the site out of search engines", () => {
+  test('"indexable": false: noindex on every page and response, no sitemap, crawling still allowed', () => {
+    const out = mkdtempSync(join(tmpdir(), "hff-site-noindex-"));
+    try {
+      execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, SITE_URL: siteUrl, DIST_DIR: out, INDEXABLE: "false" }, stdio: "pipe" });
+      for (const path of pagePaths) {
+        const page = readFileSync(join(out, ...path.split("/").filter(Boolean), "index.html"), "utf8");
+        assert.equal((page.match(/<meta name="robots" content="noindex">/g) ?? []).length, 1, path);
+      }
+      const headers = readFileSync(join(out, "_headers"), "utf8");
+      assert.match(headers, /^\/\*\n {2}X-Robots-Tag: noindex\n/);
+      assert.equal(existsSync(join(out, "sitemap.xml")), false);
+      const robots = readFileSync(join(out, "robots.txt"), "utf8");
+      assert.match(robots, /User-agent: \*\nAllow: \/\n/);
+      assert.doesNotMatch(robots, /Disallow|Sitemap/);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  test("the switch is one line in site/site.json", () => {
+    assert.equal(typeof config.indexable, "boolean");
   });
 });

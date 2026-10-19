@@ -15,6 +15,10 @@
 //   "<!-- article-list -->" by links to the articles.
 // - Every page gets a canonical URL, Open Graph and Twitter tags, and JSON-LD; sitemap.xml and robots.txt are
 //   written from the same list.
+// - "indexable": false in site/site.json keeps the whole site out of search engines (while the articles are being
+//   proofread): every page gets a noindex meta tag and every response an X-Robots-Tag header, and there is no
+//   sitemap. robots.txt still allows crawling, or crawlers could not see the noindex. Set it to true to publish.
+//   INDEXABLE=true|false overrides it for one build (the tests build both ways).
 // - src/lib and src/app are copied to /assets/js/, site/styles to /assets/, site/public as it is (_headers,
 //   favicon, og.png). The page script's static imports are listed as modulepreload links, so they load in
 //   parallel. There is no web font: Korean system fonts render at once, and a Korean web font delayed the first
@@ -26,8 +30,9 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const site = join(root, "site");
-/** @type {{ name: string, url: string, author: { name: string, url: string }, articles: string[], footer: string[] }} */
+/** @type {{ name: string, url: string, indexable: boolean, author: { name: string, url: string }, articles: string[], footer: string[] }} */
 const config = JSON.parse(readFileSync(join(site, "site.json"), "utf8"));
+const indexable = process.env.INDEXABLE ? process.env.INDEXABLE === "true" : config.indexable !== false;
 const dist = resolve(root, process.env.DIST_DIR || "dist");
 const siteUrl = siteOrigin(process.env.SITE_URL || config.url);
 
@@ -77,10 +82,21 @@ const written = pages.map((page) => {
   writeFileSync(target, html);
   return { path: page.path, html };
 });
-writeFileSync(join(dist, "sitemap.xml"), sitemap());
-writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
+if (indexable) {
+  writeFileSync(join(dist, "sitemap.xml"), sitemap());
+  writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
+} else {
+  writeFileSync(join(dist, "robots.txt"), `# Not indexed while being proofread ("indexable" in site/site.json).\nUser-agent: *\nAllow: /\n`);
+  // The header reaches search engines for every file, PDFs and images included, not only for HTML.
+  const headers = readFileSync(join(dist, "_headers"), "utf8");
+  const withNoindex = headers.replace(/^\/\*\n/m, "/*\n  X-Robots-Tag: noindex\n");
+  if (withNoindex === headers) {
+    throw new Error('site/public/_headers needs a "/*" rule to add X-Robots-Tag to');
+  }
+  writeFileSync(join(dist, "_headers"), withNoindex);
+}
 checkLinks(written);
-console.log(`Built ${written.length} page(s) into ${relative(root, dist)}/ for ${siteUrl}`);
+console.log(`Built ${written.length} page(s) into ${relative(root, dist)}/ for ${siteUrl}${indexable ? "" : " — not indexed (indexable: false)"}`);
 
 /** @param {string} file @returns {Page} */
 function readPage(file) {
@@ -121,7 +137,7 @@ function layout(page) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(fullTitle)}</title>
 <meta name="description" content="${escapeHtml(page.description)}">
-${page.noindex ? `<meta name="robots" content="noindex">\n` : `<link rel="canonical" href="${url}">\n`}<meta name="color-scheme" content="light dark">
+${page.noindex ? `<meta name="robots" content="noindex">\n` : `${indexable ? "" : `<meta name="robots" content="noindex">\n`}<link rel="canonical" href="${url}">\n`}<meta name="color-scheme" content="light dark">
 <meta property="og:type" content="${page.type === "article" ? "article" : "website"}">
 <meta property="og:site_name" content="${escapeHtml(config.name)}">
 <meta property="og:title" content="${escapeHtml(page.title)}">
