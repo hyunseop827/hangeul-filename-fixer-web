@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Serves dist/ the way Cloudflare Pages does, including the headers in dist/_headers (so the CSP is in force during
+// Serves dist/ the way the deployed site (Cloudflare Workers static assets) does, including the headers in dist/_headers (so the CSP is in force during
 // E2E tests and local checks) and compression (so Lighthouse measures what visitors get). For local use only.
 //
 //   npm run serve            # http://127.0.0.1:4173
