@@ -9,8 +9,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const skippedFolders = new Set([".git", ".claude", "node_modules", "dist", "test-results", "playwright-report"]);
-const textFile = /\.(m?js|cjs|html|css|md|json|txt|svg|xml|toml|ya?ml)$|^(_headers|_redirects|\.gitignore|\.gitattributes|\.npmrc|\.nvmrc|LICENSE)$/;
+const skippedFolders = new Set([".git", ".claude", ".wrangler", "node_modules", "dist", "results", "test-results", "playwright-report"]);
+const textFile = /\.(m?js|cjs|html|css|md|jsonc?|txt|svg|xml|toml|ya?ml)$|^(_headers|_redirects|\.gitignore|\.gitattributes|\.npmrc|\.nvmrc|LICENSE)$/;
 
 /** @param {string} folder @returns {string[]} */
 function textFiles(folder) {

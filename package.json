@@ -13,9 +13,13 @@
     "serve": "node scripts/serve.mjs",
     "inspect-zip": "node scripts/zip-inspect.mjs",
     "gen:cp949": "node scripts/gen-cp949-table.mjs",
-    "mail-roundtrip": "node scripts/mail-roundtrip.mjs"
+    "mail-roundtrip": "node scripts/mail-roundtrip.mjs",
+    "dev:worker": "npm run build && wrangler dev --ip 127.0.0.1 --port 8787",
+    "deploy": "npm test && npm run build && wrangler deploy",
+    "test:e2e:workers": "E2E_SERVER=wrangler playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "wrangler": "4.151.1"
   }
 }

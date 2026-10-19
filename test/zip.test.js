@@ -19,6 +19,8 @@ import { decomposed, sameSpelling } from "./support.js";
 import { hasCommand, hasPython, python, withTemporaryFolder } from "./tools.js";
 
 const utf8 = (text) => new TextEncoder().encode(text);
+// Linux unzip writes non-ASCII names as "#Uxxxx" under the C locale, which build machines often use.
+const utf8Locale = { ...process.env, LC_ALL: "C.UTF-8" };
 const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());
 
 // 2024-03-15 12:04:05 in Seoul (npm test runs with TZ=Asia/Seoul; the checks below use the same local time).
@@ -206,12 +208,12 @@ print(json.dumps(out))
     await withTemporaryFolder(async (folder) => {
       const paths = await writeArchives(folder);
       for (const path of Object.values(paths)) {
-        const tested = spawnSync("unzip", ["-t", path], { encoding: "utf8" });
+        const tested = spawnSync("unzip", ["-t", path], { encoding: "utf8", env: utf8Locale });
         assert.equal(tested.status, 0, tested.stdout + tested.stderr);
       }
 
       const out = join(folder, "unzipped");
-      execFileSync("unzip", ["-q", paths.utf8, "-d", out]);
+      execFileSync("unzip", ["-q", paths.utf8, "-d", out], { env: utf8Locale });
       assert.deepEqual(readdirSync(out).sort(), ["empty.txt", "report.pdf", "사진😀.jpg", "과제", "과제 (2).docx", "과제.docx"].sort());
       assert.deepEqual(readdirSync(join(out, "과제")).sort(), ["_CON.txt", "보고서.hwp", "빈 폴더"].sort());
       assert.equal(statSync(join(out, "report.pdf")).mtimeMs, Math.floor((baseTime + 3000) / 1000) * 1000);
@@ -393,7 +395,7 @@ print(json.dumps(True))
 
       if (hasCommand("unzip")) {
         writeFileSync(join(folder, "fixed.zip"), bytes);
-        execFileSync("unzip", ["-q", join(folder, "fixed.zip"), "-d", join(folder, "out")]);
+        execFileSync("unzip", ["-q", join(folder, "fixed.zip"), "-d", join(folder, "out")], { env: utf8Locale });
         assert.deepEqual(readdirSync(join(folder, "out", "과제")), ["보고서.hwp"], "extracted under the NFC name");
         assert.ok(Math.abs(statSync(join(folder, "out", "과제", "보고서.hwp")).mtimeMs - time.getTime()) < 2000, "time kept");
       }
