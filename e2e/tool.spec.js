@@ -77,11 +77,20 @@ test("the privacy notice is on the page @mobile", async ({ page }) => {
   await expect(page.getByRole("button", { name: "파일 선택" })).toBeVisible();
 });
 
+test("after files are added the page scrolls to the result, with the download button in view @mobile", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("#download-zip")).toBeHidden();
+  await page.locator("#file-input").setInputFiles([file(nfd("과제.hwp"))]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  await expect(page.locator("#download-zip")).toBeInViewport({ ratio: 1 });
+  // Focus is not moved: the next Tab still starts from where it was.
+  await expect(page.locator("#download-zip")).not.toBeFocused();
+});
+
 test("one NFD file: the jamo are highlighted and the ZIP has the NFC name @mobile", async ({ page }) => {
   await page.locator("#file-input").setInputFiles([file(nfd("홍길동_레포트_진짜최종.hwp"), "보고서 내용")]);
 
   await expect(page.locator("#summary")).toHaveText(/파일 1개 · 이름 바뀜 1개/);
-  // In the result table: the page's own example further down has the same highlighted name.
   await expect(page.locator("#result-rows mark.jamo").first()).toHaveText("ㅎㅗㅇㄱㅣㄹㄷㅗㅇ");
   await expect(page.locator("#result-rows")).toContainText("자소 분리 10글자");
   // Pressing a reason explains it (there is no hover on a phone).

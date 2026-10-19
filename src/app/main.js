@@ -132,6 +132,21 @@ async function addSources(read) {
   state.sources.push(...sources);
   showMessages(sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`));
   await refresh();
+  if (epoch === state.epoch) {
+    revealResult();
+  }
+}
+
+/**
+ * Scrolls to the result after files were added, when it starts in the lower part of the window (below the tall
+ * drop zone it is easy to miss). Focus stays where it is; the summary is announced on its own.
+ */
+function revealResult() {
+  if (ui.result.hidden || ui.result.getBoundingClientRect().top < window.innerHeight * 0.6) {
+    return;
+  }
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  ui.result.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
 }
 
 function refresh() {

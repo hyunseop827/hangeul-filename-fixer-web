@@ -15,6 +15,7 @@
     "inspect-zip": "node scripts/zip-inspect.mjs",
     "gen:cp949": "node scripts/gen-cp949-table.mjs",
     "mail-roundtrip": "node scripts/mail-roundtrip.mjs",
+    "manual-kit": "node scripts/make-manual-kit.mjs",
     "dev:worker": "npm run build && wrangler dev --ip 127.0.0.1 --port 8787",
     "deploy": "npm run check && wrangler deploy",
     "test:e2e:workers": "E2E_SERVER=wrangler playwright test"

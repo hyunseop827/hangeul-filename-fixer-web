@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Draws the link preview image (site/public/og.png, 1200 × 630) with the Chromium that Playwright installs. Run it
-// again after changing the text; the PNG is committed, so the site build does not need a browser.
+// Draws the link preview image (site/public/og.jpg, 1200 × 630) with the Chromium that Playwright installs. Run it
+// again after changing the text; the image is committed, so the site build does not need a browser. A JPEG, because
+// the gradient made the PNG about 300 KB.
 //
 //   node scripts/make-og-image.mjs
 import { chromium } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
-const target = fileURLToPath(new URL("../site/public/og.png", import.meta.url));
+const target = fileURLToPath(new URL("../site/public/og.jpg", import.meta.url));
 
 const html = `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><style>
@@ -29,6 +30,6 @@ const html = `<!doctype html>
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await page.setContent(html);
-await page.screenshot({ path: target, type: "png" });
+await page.screenshot({ path: target, type: "jpeg", quality: 88 });
 await browser.close();
 console.log(`Wrote ${target}`);

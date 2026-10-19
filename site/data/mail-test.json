@@ -48,10 +48,10 @@
       "browser": "Gmail API (스크립트)",
       "service": "Gmail (같은 계정으로)",
       "attached": "이 사이트의 fixed-files.zip",
-      "result": "pending",
+      "result": "ok",
       "evidence": "script",
-      "checked": "확인 예정",
-      "note": "내 주소로 보낸 메일 원본을 같은 방식으로 검사할 예정(보낸 메일과 같은 메시지일 수 있어 약한 근거)"
+      "checked": "2026-10-19, Gmail 커넥터로 보내고 스크립트의 검사 코드로 확인",
+      "note": "Gmail에 저장된 메일 원본 기준(같은 계정이라 보낸 메일과 같은 메시지): 첨부 이름이 fixed-files.zip 그대로이고, 원본 속 첨부가 보낸 ZIP과 바이트까지 같으며 안의 이름 7개가 모두 완성형. API로 첨부를 따로 내려받는 검사는 하지 못함"
     },
     {
       "browser": "Chrome (Mac)",

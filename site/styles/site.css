@@ -865,6 +865,7 @@ a.button.primary:hover {
 
 .result {
   margin-top: 28px;
+  scroll-margin-top: 16px;
 }
 
 .summary {
