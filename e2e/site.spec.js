@@ -20,6 +20,9 @@ for (const path of paths) {
 
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
+    // While the site is being proofread ("indexable": false in site/site.json), search engines are told to stay out.
+    expect(response?.headers()["x-robots-tag"]).toBe(config.indexable === false ? "noindex" : undefined);
+    await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(config.indexable === false ? 1 : 0);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.getByText("파일은 서버로 전송되지 않습니다").first()).toBeVisible();
 
@@ -43,4 +46,13 @@ test("an unknown address shows the 404 page", async ({ page }) => {
   const response = await page.goto("/no-such-page/");
   expect(response?.status()).toBe(404);
   await expect(page.locator("h1")).toHaveText("페이지를 찾을 수 없습니다");
+  await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1);
+});
+
+test("images and other files carry the same search setting", async ({ request }) => {
+  for (const path of ["/og.png", "/assets/site.css", "/robots.txt"]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()["x-robots-tag"], path).toBe(config.indexable === false ? "noindex" : undefined);
+  }
 });

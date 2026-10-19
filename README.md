@@ -159,6 +159,8 @@ node scripts/mail-roundtrip.mjs --send --to 다른주소@gmail.com
 
 ## 배포 (Cloudflare Pages)
 
+흐름: 로컬에서 feature 브랜치로 작업하고 `npm test`와 E2E로 검증한 뒤 main에 `--no-ff`로 병합하고, **main을 push하면** Cloudflare Pages가 GitHub의 main을 받아 빌드·배포합니다. 배포되는 것은 GitHub main에 push된 커밋뿐입니다. Cloudflare에서 빌드나 테스트가 실패하면 그 배포는 올라가지 않고 **마지막으로 성공한 사이트가 그대로** 남습니다. 빌드는 됐지만 내용이 잘못 나갔다면 Cloudflare 대시보드의 배포 목록에서 이전 배포로 되돌릴 수 있습니다.
+
 | 설정 | 값 |
 | --- | --- |
 | Production branch | `main` (push하면 배포) |
@@ -171,6 +173,13 @@ node scripts/mail-roundtrip.mjs --send --to 다른주소@gmail.com
 - 빌드 서버에 Python·unzip 등이 없으면 해당 교차 확인 테스트만 건너뜁니다.
 - **Cloudflare Web Analytics는 켜지 마세요.** 개인정보처리방침에 "방문 통계 도구를 쓰지 않는다"고 적혀 있습니다. 광고를 붙일 때도 그 전에 방침을 고쳐야 합니다.
 - 도메인을 연결하면 `SITE_URL`(또는 `site/site.json`)을 그 주소로 바꿔 canonical·OG·sitemap 주소를 맞추세요.
+
+### 검색 노출 막기 / 풀기
+
+[site/site.json](site/site.json)의 `"indexable"` 한 줄로 정합니다.
+
+- `"indexable": false` (지금, 글 검수 중): 모든 페이지에 `<meta name="robots" content="noindex">`, 모든 응답에 `X-Robots-Tag: noindex` 헤더를 붙이고 sitemap을 만들지 않습니다. robots.txt는 수집을 막지 않습니다(막으면 검색 엔진이 noindex를 읽지 못합니다).
+- `"indexable": true`로 바꾸고 main에 올리면 검색에 노출되고 sitemap과 robots.txt의 `Sitemap:` 줄이 생깁니다. 공개한 뒤 Google Search Console 등에 sitemap(`/sitemap.xml`)을 제출하면 됩니다.
 
 ## 라이선스
 

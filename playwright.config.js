@@ -18,7 +18,8 @@ export default defineConfig({
   webServer: {
     command: "node scripts/build.mjs && node scripts/serve.mjs",
     url: `http://127.0.0.1:${port}/`,
-    env: { PORT: String(port) },
+    // INDEXABLE is cleared so the build follows site/site.json, as the tests expect.
+    env: { PORT: String(port), INDEXABLE: "" },
     reuseExistingServer: false
   },
   projects: [
