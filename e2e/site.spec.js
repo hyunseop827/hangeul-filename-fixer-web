@@ -46,4 +46,13 @@ test("an unknown address shows the 404 page", async ({ page }) => {
   const response = await page.goto("/no-such-page/");
   expect(response?.status()).toBe(404);
   await expect(page.locator("h1")).toHaveText("페이지를 찾을 수 없습니다");
+  await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1);
+});
+
+test("images and other files carry the same search setting", async ({ request }) => {
+  for (const path of ["/og.png", "/assets/site.css", "/robots.txt"]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()["x-robots-tag"], path).toBe(config.indexable === false ? "noindex" : undefined);
+  }
 });

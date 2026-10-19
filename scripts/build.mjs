@@ -32,7 +32,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const site = join(root, "site");
 /** @type {{ name: string, url: string, indexable: boolean, author: { name: string, url: string }, articles: string[], footer: string[] }} */
 const config = JSON.parse(readFileSync(join(site, "site.json"), "utf8"));
-const indexable = process.env.INDEXABLE ? process.env.INDEXABLE === "true" : config.indexable !== false;
+const indexable = indexSetting(process.env.INDEXABLE, config.indexable);
 const dist = resolve(root, process.env.DIST_DIR || "dist");
 const siteUrl = siteOrigin(process.env.SITE_URL || config.url);
 
@@ -88,8 +88,8 @@ if (indexable) {
 } else {
   writeFileSync(join(dist, "robots.txt"), `# Not indexed while being proofread ("indexable" in site/site.json).\nUser-agent: *\nAllow: /\n`);
   // The header reaches search engines for every file, PDFs and images included, not only for HTML.
-  const headers = readFileSync(join(dist, "_headers"), "utf8");
-  const withNoindex = headers.replace(/^\/\*\n/m, "/*\n  X-Robots-Tag: noindex\n");
+  const headers = readFileSync(join(dist, "_headers"), "utf8").replaceAll("\r\n", "\n");
+  const withNoindex = headers.replace(/^\/\*[ \t]*\n/m, "/*\n  X-Robots-Tag: noindex\n");
   if (withNoindex === headers) {
     throw new Error('site/public/_headers needs a "/*" rule to add X-Robots-Tag to');
   }
@@ -308,6 +308,24 @@ function checkLinks(written) {
   if (missing.length > 0) {
     throw new Error(`Links to missing files:\n  ${missing.join("\n  ")}`);
   }
+}
+
+/**
+ * Whether search engines may index the site: "indexable" in site/site.json, or INDEXABLE for one build. Anything but
+ * an exact true or false stops the build, so a typo can neither publish the site nor hide it by accident.
+ * @param {string | undefined} override @param {unknown} setting
+ */
+function indexSetting(override, setting) {
+  if (override !== undefined && override !== "") {
+    if (override !== "true" && override !== "false") {
+      throw new Error(`INDEXABLE must be "true" or "false" (got ${JSON.stringify(override)})`);
+    }
+    return override === "true";
+  }
+  if (typeof setting !== "boolean") {
+    throw new Error(`"indexable" in site/site.json must be true or false (got ${JSON.stringify(setting)})`);
+  }
+  return setting;
 }
 
 /**

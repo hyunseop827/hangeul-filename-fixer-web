@@ -146,7 +146,26 @@ describe("keeping the site out of search engines", () => {
     }
   });
 
-  test("the switch is one line in site/site.json", () => {
+  test("the published build has no noindex anywhere but the 404 page", () => {
+    for (const path of pagePaths) {
+      assert.ok(!html(path).includes('name="robots"'), path);
+    }
+    assert.ok(!readFileSync(join(dist, "_headers"), "utf8").includes("X-Robots-Tag"));
+    assert.ok(existsSync(join(dist, "sitemap.xml")));
+  });
+
+  test("the switch is one line in site/site.json, and only true or false is accepted", () => {
     assert.equal(typeof config.indexable, "boolean");
+    const build = (env) => {
+      const out = mkdtempSync(join(tmpdir(), "hff-site-switch-"));
+      try {
+        execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, ...env }, stdio: "pipe" });
+      } finally {
+        rmSync(out, { recursive: true, force: true });
+      }
+    };
+    for (const value of ["TRUE", "1", "yes", " true"]) {
+      assert.throws(() => build({ INDEXABLE: value }), undefined, value);
+    }
   });
 });
