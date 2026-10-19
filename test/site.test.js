@@ -75,17 +75,25 @@ describe("site build", () => {
     assert.ok(!page.includes("ad-slot"), "no ad slot on the tool page");
   });
 
-  test("every page's header links to the Mac app and the contact page and has the theme menu", () => {
+  test("every page's header links to the Mac app and the contact email and has the theme menu", () => {
     for (const path of [...pagePaths, "/404.html"]) {
       const page = path === "/404.html" ? readFileSync(join(dist, "404.html"), "utf8") : html(path);
       const header = /<header class="site-header">([\s\S]*?)<\/header>/.exec(page)?.[1] ?? "";
       const links = [...header.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1]);
-      assert.deepEqual(links, ["/", "/mac-app/", "/contact/"], path);
+      assert.deepEqual(links, ["/", "/mac-app/", `mailto:${config.email}`], path);
       assert.match(header, /<select id="theme-select" aria-label="화면 테마"[^>]*><option value="system">자동<\/option><option value="light">라이트<\/option><option value="dark">다크<\/option><\/select>/, path);
       // A classic script in <head>, so a stored theme is on <html> before anything is drawn.
       const head = page.slice(0, page.indexOf("</head>"));
       assert.ok(head.includes('<script src="/assets/js/app/theme.js"></script>'), path);
       assert.ok(head.includes('<noscript><link rel="stylesheet" href="/assets/noscript.css"></noscript>'), path);
+    }
+  });
+
+  test("the contact email from site/site.json is on the contact and privacy pages", () => {
+    for (const path of ["/contact/", "/privacy/"]) {
+      const page = html(path);
+      assert.ok(page.includes(`<a href="mailto:${config.email}">${config.email}</a>`), path);
+      assert.ok(!page.includes("<!-- contact-email -->"), path);
     }
   });
 

@@ -12,7 +12,8 @@
 //   instead of /path/index.html, for 404.html), noindex.
 // - Articles get the article frame: ad slots above and below, the date, a box leading to the tool, other articles.
 // - "<!-- mail-test-table -->" in a page is replaced by the table of site/data/mail-test.json,
-//   "<!-- article-list -->" by the articles as cards, and "<!-- article-titles -->" by their titles only.
+//   "<!-- article-list -->" by the articles as cards, "<!-- article-titles -->" by their titles only, and
+//   "<!-- contact-email -->" by a mail link to "email" in site/site.json (the header's 문의 links there too).
 // - Every page's header has the theme menu (자동, 라이트, 다크) of src/app/theme.js, a classic script in <head> that
 //   applies the stored choice before the page is drawn. Without JavaScript the menu would do nothing, so
 //   site/styles/noscript.css hides it.
@@ -33,11 +34,18 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const site = join(root, "site");
-/** @type {{ name: string, url: string, indexable: boolean, author: { name: string, url: string }, articles: string[], footer: string[] }} */
+/** @type {{ name: string, url: string, indexable: boolean, author: { name: string, url: string }, email: string, articles: string[], footer: string[] }} */
 const config = JSON.parse(readFileSync(join(site, "site.json"), "utf8"));
 const indexable = indexSetting(process.env.INDEXABLE, config.indexable);
 const dist = resolve(root, process.env.DIST_DIR || "dist");
 const siteUrl = siteOrigin(process.env.SITE_URL || config.url);
+// A typo here would send every question nowhere (or add a cc, through "?cc="), so the build stops on anything that
+// is not a plain address.
+if (typeof config.email !== "string" || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(config.email)) {
+  throw new Error(`"email" in site/site.json must be an e-mail address (got ${JSON.stringify(config.email)})`);
+}
+const mailto = `mailto:${escapeHtml(config.email)}`;
+const mailLink = `<a href="${mailto}">${escapeHtml(config.email)}</a>`;
 // The site's mark, drawn after the macOS app's icon: a page with 한 and a green check on the app's indigo.
 const logo = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 6h8.5l5.5 5.5V24a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="#fff"/><path d="M18.5 6v5.5H24z" fill="#c7d2fe"/><text x="15.5" y="22" fill="#1e2a4a" font-size="10" font-weight="800" text-anchor="middle">한</text><circle cx="24" cy="24" r="5.5" fill="#16a34a" stroke="#4f46e5" stroke-width="1.5"/><path d="m21.6 24 1.6 1.6 3-3.2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -144,8 +152,9 @@ function layout(page) {
   const url = `${siteUrl}${page.path}`;
   const content = (page.type === "article" ? articleFrame(page) : page.body)
     .replace("<!-- article-list -->", () => articleList(page.path))
-    .replace("<!-- article-titles -->", () => articleTitles(page.path));
-  const navLinks = ["/mac-app/", "/contact/"].map((path) => link(path, byPath.get(path)?.nav ?? path, page.path));
+    .replace("<!-- article-titles -->", () => articleTitles(page.path))
+    .replaceAll("<!-- contact-email -->", () => mailLink);
+  const navLinks = [link("/mac-app/", byPath.get("/mac-app/")?.nav ?? "Mac 앱", page.path), `<a href="${mailto}">문의</a>`];
   const footerLinks = [...config.articles, ...config.footer].map((path) => `<li>${link(path, byPath.get(path)?.nav ?? path, page.path)}</li>`);
 
   return `<!doctype html>
