@@ -81,7 +81,8 @@ test("one NFD file: the jamo are highlighted and the ZIP has the NFC name @mobil
   await page.locator("#file-input").setInputFiles([file(nfd("홍길동_레포트_진짜최종.hwp"), "보고서 내용")]);
 
   await expect(page.locator("#summary")).toHaveText(/파일 1개 · 이름 바뀜 1개/);
-  await expect(page.locator("mark.jamo").first()).toHaveText("ㅎㅗㅇㄱㅣㄹㄷㅗㅇ");
+  // In the result table: the page's own example further down has the same highlighted name.
+  await expect(page.locator("#result-rows mark.jamo").first()).toHaveText("ㅎㅗㅇㄱㅣㄹㄷㅗㅇ");
   await expect(page.locator("#result-rows")).toContainText("자소 분리 10글자");
   // Pressing a reason explains it (there is no hover on a phone).
   await page.getByRole("button", { name: "자소 분리 10글자" }).click();
