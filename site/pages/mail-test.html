@@ -1,6 +1,6 @@
 ---
 {
-  "title": "메일 서비스·브라우저별 한글 첨부 파일명 테스트 결과",
+  "title": "메일·브라우저별 한글 첨부 파일명 테스트 결과",
   "nav": "메일 테스트 결과",
   "description": "Mac에서 보낸 한글 이름의 첨부 파일이 Gmail, 네이버 메일, Daum 메일을 거쳐 Windows에서 어떻게 보이는지, 브라우저별로 확인한 결과입니다.",
   "type": "article",
@@ -8,7 +8,7 @@
   "updated": "2026-10-19"
 }
 ---
-<h1>메일 서비스·브라우저별 한글 첨부 파일명 테스트 결과</h1>
+<h1>메일·브라우저별 한글 첨부 파일명 테스트 결과</h1>
 <p class="lead">Mac에서 한글 이름의 파일을 메일에 첨부해 보내고, Windows에서 받은 이름이 어떻게 보이는지 확인한 결과입니다. 결과가 바뀌면 이 표를 고칩니다.</p>
 
 <!-- mail-test-table -->
@@ -16,7 +16,7 @@
 <h2>표 읽는 법</h2>
 <ul>
   <li><strong>정상</strong>: Windows에서 Mac과 같은 한글 이름으로 보였습니다.</li>
-  <li><strong>깨짐</strong>: 자모가 나뉘어 <code>ㅎㅏㄴㄱㅡㄹ</code>처럼 보였습니다.</li>
+  <li><strong>깨짐</strong>: 자소가 나뉘어 <code>ㅎㅏㄴㄱㅡㄹ</code>처럼 보였습니다.</li>
   <li><strong>확인 예정</strong>: 아직 확인하지 않았습니다. 확인 전까지는 결과를 짐작해 적지 않습니다.</li>
   <li><strong>사람이 직접</strong>: 실제로 메일을 보내고 Windows에서 열어 본 결과입니다.</li>
   <li><strong>메일 왕복 스크립트</strong>: Gmail API로 메일을 보내고, 받은 메일의 원본에서 첨부 파일 이름(<code>Content-Disposition</code> 헤더)을 읽고, 첨부된 ZIP을 내려받아 안의 이름이 모두 완성형인지 프로그램으로 검사하는 방식입니다.</li>

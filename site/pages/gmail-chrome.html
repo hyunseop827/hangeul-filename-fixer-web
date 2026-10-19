@@ -1,44 +1,45 @@
 ---
 {
-  "title": "Chrome으로 Gmail에 첨부하면 고친 파일명도 다시 깨지는 이유",
+  "title": "Chrome+Gmail로 첨부하면 한글 파일명이 다시 깨지는 이유",
   "nav": "Gmail·Chrome",
-  "description": "Mac에서 이름을 완성형(NFC)으로 고친 파일도 Chrome으로 Gmail에 첨부하면 Windows에서 다시 ㅎㅏㄴ처럼 보일 수 있습니다. 왜 그런지, 그리고 ZIP으로 보내면 왜 괜찮은지 설명합니다.",
+  "description": "Mac에서 이름을 완성형(NFC)으로 고친 파일도 Chrome으로 Gmail에 첨부하면 Windows에서 다시 ㅎㅏㄴ처럼 보일 수 있습니다. 왜 그런지, 그리고 ZIP으로 보내는 이유를 설명합니다.",
   "type": "article",
   "published": "2026-10-19",
   "updated": "2026-10-19"
 }
 ---
-<h1>Chrome으로 Gmail에 첨부하면 고친 파일명도 다시 깨지는 이유</h1>
-<p class="lead">Mac에서 파일 이름을 완성형(NFC)으로 고쳐 두었는데도, Chrome으로 Gmail에 첨부해 보내면 Windows에서 받은 사람에게는 다시 <code>ㅎㅏㄴㄱㅡㄹ</code>처럼 보일 수 있습니다. 해결책은 <strong>ZIP으로 보내는 것</strong>입니다.</p>
+<h1>Chrome+Gmail로 첨부하면 한글 파일명이 다시 깨지는 이유</h1>
+<p class="lead">Mac에서 파일 이름을 완성형(NFC)으로 고쳐 두었는데도, Chrome으로 Gmail에 첨부해 보내면 Windows를 쓰는 받는 사람에게는 다시 <code>ㅎㅏㄴㄱㅡㄹ</code>처럼 보일 수 있습니다. 이 사이트가 결과를 <strong>ZIP으로 드리는 이유</strong>입니다.</p>
 
 <h2>무슨 일이 있었나</h2>
 <p>기존 Mac 앱(<a href="/mac-app/">한글 파일명 정리기</a>)으로 이름을 고친 파일을 여러 방법으로 메일에 첨부해, Windows에서 받은 이름을 확인했습니다(2026년 6월, 사람이 직접 확인).</p>
 <ul>
-  <li><strong>Chrome + Gmail 웹</strong>: 깨짐. 받은 메일 원본을 열어 보니 첨부 파일 이름부터 자모가 나뉘어 있었습니다.</li>
+  <li><strong>Chrome + Gmail 웹</strong>: 깨짐. 받은 메일 원본을 열어 보니 첨부 파일 이름부터 자소가 나뉘어 있었습니다.</li>
   <li><strong>Safari + Gmail 웹</strong>: 정상. 받은 메일 원본의 첨부 파일 이름이 완성형이었습니다.</li>
   <li><strong>Chrome + 네이버 메일</strong>, <strong>Chrome + Daum 메일</strong>: 정상.</li>
 </ul>
 <p>전체 결과는 <a href="/mail-test/">메일 테스트 결과</a>에 정리해 두었습니다.</p>
 
 <h2>왜 그럴까</h2>
-<p>보낸 파일은 디스크에 완성형 이름으로 저장되어 있었습니다. 그런데 Gmail에 도착한 이름은 자모 분리형(NFD)이었습니다. 그러니 이름은 <em>파일을 고르고 올리는 사이</em>에 다시 바뀐 것입니다. 같은 파일이 Safari에서는 괜찮고 Chrome에서만 그랬으므로, Chrome이 Mac에서 파일 이름을 웹 페이지에 넘기는 과정과 Gmail 웹이 그 이름을 그대로 메일에 적는 방식이 겹쳐서 생기는 일로 보입니다. Chrome 내부를 직접 확인한 것은 아니라서, 정확한 원인은 추정입니다.</p>
+<p>보낸 파일은 디스크에 완성형 이름으로 저장되어 있었습니다. 그런데 Gmail에 도착한 이름은 자소 분리(NFD)였습니다. 그러니 이름은 <em>파일을 고르고 올리는 사이</em>에 다시 바뀐 것입니다. 같은 파일이 Safari에서는 괜찮고 Chrome에서만 그랬으므로, Chrome이 Mac에서 파일 이름을 웹 페이지에 넘기는 과정과 Gmail 웹이 그 이름을 그대로 메일에 적는 방식이 겹쳐서 생기는 일로 보입니다. Chrome 내부를 직접 확인한 것은 아니라서, 정확한 원인은 추정입니다.</p>
 <p>중요한 점은 이것입니다. 파일 이름이 <strong>보내는 길에서</strong> 바뀌는 것이라면, 보내기 전에 디스크의 이름을 아무리 잘 고쳐 놓아도 막을 수 없습니다.</p>
 
-<h2>ZIP으로 보내면 괜찮은 이유</h2>
-<p>ZIP 파일 안에 든 파일들의 이름은 ZIP 파일 <em>내용</em>의 일부입니다. 브라우저도 메일 서비스도 첨부 파일의 내용은 건드리지 않으므로, 이 사이트가 ZIP에 적은 이름이 바이트 하나 바뀌지 않고 받는 사람에게 도착합니다.</p>
+<h2>그래서 ZIP으로 드립니다</h2>
+<p>ZIP 파일 안에 든 파일들의 이름은 ZIP 파일 <em>내용</em>의 일부입니다. 브라우저와 메일 서비스는 첨부 파일의 내용을 바꾸지 않으므로, 이 사이트가 ZIP에 적은 이름은 보내는 길에서 바뀌지 않도록 되어 있습니다.</p>
 <ul>
   <li>ZIP 파일 자신의 이름은 <code>fixed-files.zip</code>으로 영문이라, 보내는 길에서 바뀔 것이 없습니다.</li>
-  <li>안의 이름은 완성형(NFC) 한글로, 'UTF-8로 적었다'는 표시(ZIP 규격의 플래그)와 함께 기록합니다. 요즘 Windows의 압축 풀기와 압축 프로그램 대부분은 이 표시를 보고 한글 이름을 바르게 읽습니다.</li>
-  <li>Windows 금지 문자와 예약 이름도 미리 고쳐 두므로, 받은 사람이 압축을 풀다가 오류가 나지 않습니다.</li>
+  <li>안의 이름은 완성형(NFC) 한글로, 'UTF-8로 적었다'는 표시(ZIP 규격의 플래그)와 함께 기록합니다. Windows의 압축 풀기와 압축 프로그램 대부분이 이 표시를 읽을 것으로 보지만, 실제 메일과 Windows에서 확인하는 중입니다. 결과는 <a href="/mail-test/">메일 테스트 결과</a>에 올립니다.</li>
+  <li>Windows에서 쓸 수 없는 문자와 예약된 이름도 미리 고쳐 두므로, 받은 사람이 압축을 풀다가 그 때문에 오류가 나지는 않습니다.</li>
 </ul>
 <p class="note-box">받은 <code>fixed-files.zip</code>을 <strong>풀지 말고 그대로 첨부</strong>하세요. Mac에서 풀어 나온 파일을 Chrome으로 다시 첨부하면, 위와 같은 일이 다시 생길 수 있습니다.</p>
 
 <h2>구형 Windows에서 ZIP 안 이름이 깨진다면</h2>
-<p>아주 오래된 Windows나 일부 오래된 압축 프로그램은 'UTF-8로 적었다'는 표시를 읽지 못하고, 이름을 한국어 Windows의 옛 인코딩(CP949)으로 읽습니다. 받는 사람이 그런 환경이라면, 도구에서 <strong>구형 Windows용(CP949) ZIP도 함께 받기</strong>를 켜고 <code>fixed-files-cp949.zip</code>을 함께 보내세요. 이 ZIP은 이름을 CP949로 적습니다. CP949로 쓸 수 없는 글자(이모지 등)는 <code>_</code>로 바뀌고, 결과 표에 미리 표시됩니다.</p>
+<p>오래된 Windows나 일부 오래된 압축 프로그램은 'UTF-8로 적었다'는 표시를 읽지 못하고, 이름을 한국어 Windows의 옛 인코딩(CP949)으로 읽습니다. 받는 사람이 그런 환경이라면, 도구에서 <strong>구형 Windows용(CP949) ZIP도 함께 받기</strong>를 켜고 <code>fixed-files-cp949.zip</code>을 함께 보내세요. 이 ZIP은 이름을 CP949로 적습니다. CP949로 쓸 수 없는 글자(이모지 등)는 <code>_</code>로 바뀌고, 결과 표에 미리 표시됩니다.</p>
 
-<h2>ZIP을 쓸 수 없을 때</h2>
+<h2>알아 둘 점</h2>
 <ul>
   <li><strong>Gmail로 파일 하나를 꼭 그대로 보내야 한다면</strong> Chrome 대신 Safari에서 첨부하세요. 위 테스트에서 Safari는 정상이었습니다.</li>
   <li><strong>이름을 영문과 숫자로만 짓는 것</strong>도 확실한 방법입니다. 한글이 없으면 이 문제는 생기지 않습니다.</li>
+  <li>Gmail은 실행 파일(<code>.exe</code>, <code>.js</code>, <code>.bat</code> 등)이 든 ZIP의 첨부를 막습니다. 코드 과제처럼 이런 파일이 들어 있다면 Google Drive 같은 다른 방법을 쓰세요.</li>
   <li>25MB가 넘는 첨부는 Gmail이 Google Drive 링크로 바꿉니다. 이때는 받는 사람이 Drive에서 내려받으므로 결과가 다를 수 있습니다.</li>
 </ul>

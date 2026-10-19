@@ -2,13 +2,15 @@
 // their two ad slots and the way back to the tool; sitemap.xml and robots.txt list the right pages.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { before, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const dist = join(root, "dist");
+// Built into a temporary folder, so the tests never leave dist/ with the test address in it.
+const dist = mkdtempSync(join(tmpdir(), "hff-site-"));
 const siteUrl = "https://example.test";
 const config = JSON.parse(readFileSync(join(root, "site", "site.json"), "utf8"));
 const pagePaths = ["/", ...config.articles, ...config.footer];
@@ -19,8 +21,9 @@ const html = (path) => readFileSync(join(dist, ...path.split("/").filter(Boolean
 const meta = (page, property) => new RegExp(`<meta (?:property|name)="${property}" content="([^"]*)">`).exec(page)?.[1];
 
 before(() => {
-  execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, SITE_URL: siteUrl }, stdio: "pipe" });
+  execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, SITE_URL: siteUrl, DIST_DIR: dist }, stdio: "pipe" });
 });
+after(() => rmSync(dist, { recursive: true, force: true }));
 
 describe("site build", () => {
   test("every page has a title, a description, a canonical URL and Open Graph tags", () => {
@@ -95,5 +98,29 @@ describe("site build", () => {
     for (const path of pagePaths) {
       assert.ok(html(path).includes("파일은 서버로 전송되지 않습니다"), path);
     }
+  });
+});
+
+describe("site address", () => {
+  /** @param {Record<string, string>} env */
+  const build = (env) => {
+    const out = mkdtempSync(join(tmpdir(), "hff-site-address-"));
+    try {
+      execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, ...env }, stdio: "pipe" });
+      return readFileSync(join(out, "robots.txt"), "utf8");
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  };
+
+  test("a trailing slash or a path in SITE_URL is reduced to the origin; an empty one falls back to site.json", () => {
+    assert.match(build({ SITE_URL: "https://example.test//" }), /Sitemap: https:\/\/example\.test\/sitemap\.xml/);
+    assert.match(build({ SITE_URL: "https://example.test/sub/" }), /Sitemap: https:\/\/example\.test\/sitemap\.xml/);
+    assert.match(build({ SITE_URL: "" }), new RegExp(`Sitemap: ${config.url.replace(/[.]/g, "\\.")}/sitemap\\.xml`));
+  });
+
+  test("an address that is not https:// stops the build", () => {
+    assert.throws(() => build({ SITE_URL: "http://example.test" }));
+    assert.throws(() => build({ SITE_URL: "example.test" }));
   });
 });

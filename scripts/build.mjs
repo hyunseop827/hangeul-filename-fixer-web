@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Builds the static site into dist/. No bundler: the browser loads the ES modules of src/ as they are.
 //
-//   npm run build                       # site address from site/site.json
+//   npm run build                       # site address from site/site.json, into dist/
 //   SITE_URL=https://example.kr npm run build
+//   DIST_DIR=some/folder npm run build  # elsewhere (the tests build into a temporary folder)
 //
 // - site/pages/**/*.html are page bodies. Each starts with a JSON block between "---" lines and is wrapped in the
 //   layout below. site/pages/index.html becomes /, site/pages/why.html (or why/index.html) becomes /why/; two files
@@ -19,16 +20,16 @@
 //   parallel. There is no web font: Korean system fonts render at once, and a Korean web font delayed the first
 //   paint by seconds on a phone.
 // - Internal links are checked; a link to a file that does not exist fails the build.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const dist = join(root, "dist");
 const site = join(root, "site");
 /** @type {{ name: string, url: string, author: { name: string, url: string }, articles: string[], footer: string[] }} */
 const config = JSON.parse(readFileSync(join(site, "site.json"), "utf8"));
-const siteUrl = (process.env.SITE_URL ?? config.url).replace(/\/$/, "");
+const dist = resolve(root, process.env.DIST_DIR || "dist");
+const siteUrl = siteOrigin(process.env.SITE_URL || config.url);
 
 /**
  * @typedef {object} PageMeta
@@ -83,7 +84,7 @@ console.log(`Built ${written.length} page(s) into ${relative(root, dist)}/ for $
 
 /** @param {string} file @returns {Page} */
 function readPage(file) {
-  const source = readFileSync(file, "utf8");
+  const source = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
   const match = /^---\n([\s\S]*?)\n---\n/.exec(source);
   if (!match) {
     throw new Error(`${relative(root, file)}: missing the --- metadata block`);
@@ -98,7 +99,9 @@ function readPage(file) {
   const path = `/${segments.map((segment) => `${segment}/`).join("")}`;
   let body = source.slice(match[0].length).trim();
   if (body.includes("<!-- mail-test-table -->")) {
-    body = body.replace("<!-- mail-test-table -->", mailTestTable(JSON.parse(readFileSync(join(site, "data", "mail-test.json"), "utf8"))));
+    // A function, not a string: "$&" and the like in the table text must stay as they are.
+    const table = mailTestTable(JSON.parse(readFileSync(join(site, "data", "mail-test.json"), "utf8")));
+    body = body.replace("<!-- mail-test-table -->", () => table);
   }
   return { ...meta, path, body, source: file };
 }
@@ -107,7 +110,7 @@ function readPage(file) {
 function layout(page) {
   const fullTitle = page.path === "/" ? page.title : `${page.title} · ${config.name}`;
   const url = `${siteUrl}${page.path}`;
-  const content = (page.type === "article" ? articleFrame(page) : page.body).replace("<!-- article-list -->", articleList(page.path));
+  const content = (page.type === "article" ? articleFrame(page) : page.body).replace("<!-- article-list -->", () => articleList(page.path));
   const navLinks = ["/why/", "/gmail-chrome/", "/mac-app/"].map((path) => link(path, byPath.get(path)?.nav ?? path, page.path));
   const footerLinks = [...config.articles, ...config.footer].map((path) => `<li>${link(path, byPath.get(path)?.nav ?? path, page.path)}</li>`);
 
@@ -237,7 +240,7 @@ function mailTestTable(data) {
   );
   return `<div class="table-scroll"><table class="data-table">
 <caption>메일로 보낸 뒤 Windows에서 본 첨부 파일 이름 (표 갱신: <time datetime="${data.updated}">${koreanDate(data.updated)}</time>)</caption>
-<thead><tr><th scope="col">보낸 브라우저</th><th scope="col">메일</th><th scope="col">첨부한 것</th><th scope="col">Windows에서 본 이름</th><th scope="col">확인 방법</th></tr></thead>
+<thead><tr><th scope="col">보낸 방법</th><th scope="col">메일</th><th scope="col">첨부한 것</th><th scope="col">결과</th><th scope="col">확인 방법</th></tr></thead>
 <tbody>
 ${rows.join("\n")}
 </tbody>
@@ -281,7 +284,7 @@ function checkLinks(written) {
         continue;
       }
       const file = href.endsWith("/") ? join(dist, href, "index.html") : join(dist, href);
-      if (!existsSync(file)) {
+      if (!existsSync(file) || !statSync(file).isFile()) {
         missing.push(`${path} → ${href}`);
       }
     }
@@ -289,6 +292,24 @@ function checkLinks(written) {
   if (missing.length > 0) {
     throw new Error(`Links to missing files:\n  ${missing.join("\n  ")}`);
   }
+}
+
+/**
+ * The scheme and host of the site's address ("https://example.kr"), from SITE_URL or site/site.json. Anything else
+ * would make the canonical URLs, Open Graph tags and sitemap wrong, so the build stops instead.
+ * @param {string} address
+ */
+function siteOrigin(address) {
+  let url;
+  try {
+    url = new URL(address);
+  } catch {
+    throw new Error(`The site address "${address}" is not a URL (set SITE_URL or "url" in site/site.json)`);
+  }
+  if (url.protocol !== "https:") {
+    throw new Error(`The site address must start with https:// (got ${address})`);
+  }
+  return url.origin;
 }
 
 /** A link, marked as the current page where it is one. @param {string} path @param {string} text @param {string} current */
