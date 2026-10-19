@@ -1,0 +1,72 @@
+{
+  "updated": "2026-10-19",
+  "rows": [
+    {
+      "browser": "Chrome (Mac)",
+      "service": "Gmail 웹",
+      "attached": "Mac 앱이 이름을 고친 파일",
+      "result": "broken",
+      "evidence": "manual",
+      "checked": "2026년 6월, 기존 Mac 앱으로",
+      "note": "받은 메일 원본의 첨부 파일 이름부터 자소가 나뉘어 있었음"
+    },
+    {
+      "browser": "Safari (Mac)",
+      "service": "Gmail 웹",
+      "attached": "Mac 앱이 이름을 고친 파일",
+      "result": "ok",
+      "evidence": "manual",
+      "checked": "2026년 6월, 기존 Mac 앱으로",
+      "note": "받은 메일 원본의 첨부 파일 이름이 완성형(NFC)"
+    },
+    {
+      "browser": "Chrome (Mac)",
+      "service": "네이버 메일",
+      "attached": "Mac 앱이 이름을 고친 파일",
+      "result": "ok",
+      "evidence": "manual",
+      "checked": "2026년 6월, 기존 Mac 앱으로"
+    },
+    {
+      "browser": "Chrome (Mac)",
+      "service": "Daum 메일",
+      "attached": "Mac 앱이 이름을 고친 파일",
+      "result": "ok",
+      "evidence": "manual",
+      "checked": "2026년 6월, 기존 Mac 앱으로"
+    },
+    {
+      "browser": "Gmail API (스크립트)",
+      "service": "Gmail",
+      "attached": "이 사이트의 fixed-files.zip",
+      "result": "pending",
+      "evidence": "script",
+      "checked": "확인 예정",
+      "note": "받은 메일 원본의 첨부 이름과 ZIP 안의 이름을 프로그램으로 검사할 예정"
+    },
+    {
+      "browser": "Chrome (Mac)",
+      "service": "Gmail 웹",
+      "attached": "이 사이트의 fixed-files.zip",
+      "result": "pending",
+      "evidence": "manual",
+      "checked": "확인 예정"
+    },
+    {
+      "browser": "Safari (Mac)",
+      "service": "Gmail 웹",
+      "attached": "이 사이트의 fixed-files.zip",
+      "result": "pending",
+      "evidence": "manual",
+      "checked": "확인 예정"
+    },
+    {
+      "browser": "Chrome (Mac)",
+      "service": "네이버 메일 · Daum 메일",
+      "attached": "이 사이트의 fixed-files.zip",
+      "result": "pending",
+      "evidence": "manual",
+      "checked": "확인 예정"
+    }
+  ]
+}

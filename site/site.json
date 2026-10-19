@@ -1,0 +1,7 @@
+{
+  "name": "한글 파일명 정리기",
+  "url": "https://hangeul-filename-fixer-web.pages.dev",
+  "author": { "name": "hyunseop827", "url": "https://github.com/hyunseop827" },
+  "articles": ["/why/", "/gmail-chrome/", "/mail-test/", "/fix-broken-names/", "/submit-sites/", "/mac-app/"],
+  "footer": ["/privacy/", "/contact/"]
+}
