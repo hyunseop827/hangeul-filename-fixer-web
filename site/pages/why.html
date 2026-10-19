@@ -1,0 +1,55 @@
+---
+{
+  "title": "한글 파일명은 왜 Windows에서 깨질까: NFC와 NFD",
+  "nav": "왜 깨지나요",
+  "description": "Mac에서는 멀쩡한 한글 파일명이 Windows에서 ㅎㅏㄴㄱㅡㄹ처럼 풀어지는 이유. 같은 글자를 두 가지로 저장하는 NFC와 NFD, 그리고 ZIP으로 보내야 하는 이유를 설명합니다.",
+  "type": "article",
+  "published": "2026-10-19",
+  "updated": "2026-10-19"
+}
+---
+<h1>한글 파일명은 왜 Windows에서 깨질까</h1>
+<p class="lead">Mac에서 <code>홍길동_레포트_진짜최종.hwp</code>로 보이던 파일이 Windows에서는 <code>ㅎㅗㅇㄱㅣㄹㄷㅗㅇ_ㄹㅔㅍㅗㅌㅡ_ㅈㅣㄴㅉㅏㅊㅚㅈㅗㅇ.hwp</code>로 보일 때가 있습니다. 글자가 망가진 게 아니라, 같은 한글을 <strong>두 가지 방식으로 저장</strong>하기 때문입니다.</p>
+
+<h2>같은 '한'을 저장하는 두 가지 방법</h2>
+<p>컴퓨터는 글자를 번호(유니코드)로 저장합니다. 한글 '한'은 두 가지로 적을 수 있습니다.</p>
+<div class="table-scroll"><table class="data-table">
+  <thead><tr><th scope="col">방식</th><th scope="col">저장되는 번호</th><th scope="col">뜻</th></tr></thead>
+  <tbody>
+    <tr><td>완성형 (NFC)</td><td><code>U+D55C</code></td><td>'한' 한 글자</td></tr>
+    <tr><td>자모 분리 (NFD)</td><td><code>U+1112 U+1161 U+11AB</code></td><td>초성 ㅎ + 중성 ㅏ + 종성 ㄴ</td></tr>
+  </tbody>
+</table></div>
+<p>유니코드 규칙에서 둘은 '같은 글자'로 취급됩니다. 문제는 프로그램마다 어느 쪽으로 저장하는지, 그리고 다른 쪽을 받았을 때 합쳐서 보여 주는지가 다르다는 점입니다.</p>
+
+<h2>Mac은 자모 분리(NFD)로 저장하는 경우가 많습니다</h2>
+<p>macOS는 파일 이름을 NFD로 저장하는 일이 많습니다. 예전 디스크 형식(HFS+)은 항상 그렇게 했고, 지금의 APFS도 Finder나 macOS의 기본 파일 기능을 거치면 이름이 NFD로 바뀌어 저장되곤 합니다. 기존 Mac 앱을 만들면서 macOS 27에서 직접 확인해 보니, macOS가 앱에 주는 기본 저장 기능은 완성형으로 넘긴 이름도 NFD로 저장했습니다.</p>
+<p>Mac 화면에서는 두 방식이 똑같이 보이기 때문에 Mac만 쓰는 동안에는 아무 문제가 없습니다.</p>
+
+<h2>Windows는 합쳐 주지 않습니다</h2>
+<p>Windows는 완성형(NFC)을 기준으로 쓰고, NFD로 된 이름을 받으면 자모를 합치지 않고 하나씩 보여 줍니다. 그래서 '한'이 'ㅎㅏㄴ'이 됩니다. 또 Windows의 파일 시스템은 두 방식을 서로 다른 이름으로 구별하기 때문에, 같은 이름처럼 보이는 파일이 한 폴더에 두 개 생길 수도 있습니다.</p>
+<p>과제를 받는 교수님, 서류를 받는 담당자가 Windows를 쓰면 받은 파일 이름이 깨져 보이는 이유가 이것입니다.</p>
+
+<h2>Mac에서는 되고 Windows에서는 안 되는 이름도 있습니다</h2>
+<p>NFD 말고도 Windows에서만 문제가 되는 이름이 있습니다.</p>
+<ul>
+  <li><strong>쓸 수 없는 문자</strong>: <code>\ / : * ? " &lt; &gt; |</code>. Mac에서는 <code>보고서: 최종?.pdf</code> 같은 이름을 쓸 수 있지만, Windows에서는 압축을 풀거나 저장할 때 오류가 납니다.</li>
+  <li><strong>예약된 이름</strong>: <code>CON</code>, <code>PRN</code>, <code>AUX</code>, <code>NUL</code>, <code>COM1</code>~<code>COM9</code>, <code>LPT1</code>~<code>LPT9</code>는 Windows가 장치 이름으로 씁니다. <code>con.txt</code>처럼 확장자가 붙어도 마찬가지입니다.</li>
+  <li><strong>끝의 마침표와 공백</strong>: Windows는 이름 끝의 <code>.</code>과 공백을 지우거나 거부합니다.</li>
+</ul>
+
+<h2>이 사이트가 하는 일</h2>
+<p>파일을 넣으면 기존 Mac 앱과 같은 규칙으로 이름을 고칩니다.</p>
+<ul>
+  <li>한글을 완성형(NFC)으로 합칩니다. 확장자도 포함합니다.</li>
+  <li>쓸 수 없는 문자와 제어 문자는 <code>_</code>로 바꿉니다.</li>
+  <li>예약된 이름은 앞에 <code>_</code>를 붙입니다(<code>CON.txt</code> → <code>_CON.txt</code>).</li>
+  <li>앞뒤 공백과 끝 마침표를 지우고, 이름이 비면 <code>파일</code>로 짓습니다.</li>
+  <li>정리한 뒤 같은 이름이 생기면 <code>이름 (2).확장자</code>처럼 번호를 붙입니다.</li>
+</ul>
+<p>그리고 고친 파일들을 <strong>ZIP 하나</strong>로 드립니다. 파일은 서버로 전송되지 않고, 모든 처리는 브라우저 안에서 끝납니다.</p>
+
+<h2>왜 하필 ZIP인가요</h2>
+<p>이름을 완성형으로 고친 파일이라도, 메일이나 제출 사이트에 올리는 길에서 다시 NFD로 바뀔 수 있습니다. 기존 Mac 앱으로 고친 파일을 Chrome으로 Gmail에 첨부했더니, 받은 메일의 첨부 파일 이름이 다시 자모 분리형이었습니다(<a href="/gmail-chrome/">자세한 이야기</a>). 디스크에 이름을 어떻게 저장하든, 브라우저가 파일을 고르고 올리는 순간 이름을 다시 바꾸면 막을 방법이 없습니다.</p>
+<p>ZIP 안에 든 파일 이름은 다릅니다. 그 이름은 ZIP 파일 <em>내용</em>의 일부라서, 우리가 적은 바이트 그대로 받는 사람에게 도착합니다. ZIP 파일 자신의 이름은 <code>fixed-files.zip</code>처럼 영문이라 바뀔 것이 없습니다. 그래서 ZIP만이 보내는 길 전체를 우회할 수 있습니다.</p>
+<p class="note-box">받은 ZIP을 <strong>풀지 말고 그대로 첨부</strong>하세요. 풀어서 나온 파일을 다시 첨부하면, 위와 같은 이유로 다시 깨질 수 있습니다.</p>

@@ -1,25 +1,48 @@
 #!/usr/bin/env node
 // Builds the static site into dist/. No bundler: the browser loads the ES modules of src/ as they are.
 //
-//   npm run build
+//   npm run build                       # site address from site/site.json
+//   SITE_URL=https://example.kr npm run build
 //
-// - site/pages/**/*.html are page bodies. Each starts with a JSON block between "---" lines (title, description,
-//   script) and is wrapped in the layout below. site/pages/index.html becomes /, site/pages/why/index.html and
-//   site/pages/why.html both become /why/ (two files for one address fail the build).
+// - site/pages/**/*.html are page bodies. Each starts with a JSON block between "---" lines and is wrapped in the
+//   layout below. site/pages/index.html becomes /, site/pages/why.html (or why/index.html) becomes /why/; two files
+//   for one address fail the build. Metadata: title, description, type ("tool", "article" or "page"), nav (short
+//   name for menus), published and updated (YYYY-MM-DD), script (a module under src/), file (an output file name
+//   instead of /path/index.html, for 404.html), noindex.
+// - Articles get the article frame: ad slots above and below, the date, a box leading to the tool, other articles.
+// - "<!-- mail-test-table -->" in a page is replaced by the table of site/data/mail-test.json, and
+//   "<!-- article-list -->" by links to the articles.
+// - Every page gets a canonical URL, Open Graph and Twitter tags, and JSON-LD; sitemap.xml and robots.txt are
+//   written from the same list.
 // - src/lib and src/app are copied to /assets/js/, site/styles to /assets/, site/public as it is (_headers,
-//   favicon). The page script's static imports are listed as modulepreload links, so they load in parallel. There is
-//   no web font: Korean system fonts render at once, and a Korean web font would delay the first paint by seconds on
-//   a phone.
-// - Internal links are checked; a link to a page that does not exist fails the build, except the articles of step 3
-//   listed in `plannedPages`, which only warn until they are written.
+//   favicon, og.png). The page script's static imports are listed as modulepreload links, so they load in
+//   parallel. There is no web font: Korean system fonts render at once, and a Korean web font delayed the first
+//   paint by seconds on a phone.
+// - Internal links are checked; a link to a file that does not exist fails the build.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const plannedPages = new Set(["/why/", "/gmail-chrome/", "/mail-test/", "/fix-broken-names/", "/submit-sites/", "/mac-app/", "/privacy/"]);
 const dist = join(root, "dist");
 const site = join(root, "site");
+/** @type {{ name: string, url: string, author: { name: string, url: string }, articles: string[], footer: string[] }} */
+const config = JSON.parse(readFileSync(join(site, "site.json"), "utf8"));
+const siteUrl = (process.env.SITE_URL ?? config.url).replace(/\/$/, "");
+
+/**
+ * @typedef {object} PageMeta
+ * @property {string} title
+ * @property {string} description
+ * @property {"tool" | "article" | "page"} type
+ * @property {string} [nav]
+ * @property {string} [published]
+ * @property {string} [updated]
+ * @property {string} [script]
+ * @property {string} [file]
+ * @property {boolean} [noindex]
+ * @typedef {PageMeta & { path: string, body: string, source: string }} Page
+ */
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, "assets", "js"), { recursive: true });
@@ -29,68 +52,196 @@ cpSync(join(root, "src", "app"), join(dist, "assets", "js", "app"), { recursive:
 cpSync(join(site, "styles"), join(dist, "assets"), { recursive: true });
 cpSync(join(site, "public"), dist, { recursive: true });
 
-const pages = listFiles(join(site, "pages")).filter((file) => file.endsWith(".html"));
-const written = pages.map((file) => buildPage(file));
-const addresses = new Map();
-for (const [index, { path }] of written.entries()) {
-  if (addresses.has(path)) {
-    throw new Error(`${relative(root, pages[index])} and ${relative(root, addresses.get(path))} are both ${path}`);
+const pages = listFiles(join(site, "pages"))
+  .filter((file) => file.endsWith(".html"))
+  .map(readPage);
+const byPath = new Map();
+for (const page of pages) {
+  const key = page.file ?? page.path;
+  if (byPath.has(key)) {
+    throw new Error(`${relative(root, page.source)} and ${relative(root, byPath.get(key).source)} are both ${key}`);
   }
-  addresses.set(path, pages[index]);
+  byPath.set(key, page);
 }
-checkLinks(written);
-console.log(`Built ${written.length} page(s) into ${relative(root, dist)}/`);
+for (const path of [...config.articles, ...config.footer]) {
+  if (!byPath.has(path)) {
+    throw new Error(`site/site.json lists ${path}, which has no page`);
+  }
+}
 
-/** @param {string} file */
-function buildPage(file) {
+const written = pages.map((page) => {
+  const html = layout(page);
+  const target = page.file ? join(dist, page.file) : join(dist, ...page.path.split("/").filter(Boolean), "index.html");
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, html);
+  return { path: page.path, html };
+});
+writeFileSync(join(dist, "sitemap.xml"), sitemap());
+writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
+checkLinks(written);
+console.log(`Built ${written.length} page(s) into ${relative(root, dist)}/ for ${siteUrl}`);
+
+/** @param {string} file @returns {Page} */
+function readPage(file) {
   const source = readFileSync(file, "utf8");
   const match = /^---\n([\s\S]*?)\n---\n/.exec(source);
   if (!match) {
     throw new Error(`${relative(root, file)}: missing the --- metadata block`);
   }
-  /** @type {{ title: string, description: string, script?: string, wide?: boolean }} */
+  /** @type {PageMeta} */
   const meta = JSON.parse(match[1]);
-  const body = source.slice(match[0].length);
   const segments = relative(join(site, "pages"), file).split(sep);
   const last = /** @type {string} */ (segments.pop()).replace(/\.html$/, "");
   if (last !== "index") {
     segments.push(last);
   }
   const path = `/${segments.map((segment) => `${segment}/`).join("")}`;
-
-  const html = layout({ ...meta, path, body });
-  const target = join(dist, ...path.split("/").filter(Boolean), "index.html");
-  mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, html);
-  return { path, html };
+  let body = source.slice(match[0].length).trim();
+  if (body.includes("<!-- mail-test-table -->")) {
+    body = body.replace("<!-- mail-test-table -->", mailTestTable(JSON.parse(readFileSync(join(site, "data", "mail-test.json"), "utf8"))));
+  }
+  return { ...meta, path, body, source: file };
 }
 
-/** @param {{ title: string, description: string, script?: string, path: string, body: string }} page */
-function layout({ title, description, script, path, body }) {
-  const fullTitle = path === "/" ? title : `${title} · 한글 파일명 정리기`;
+/** @param {Page} page */
+function layout(page) {
+  const fullTitle = page.path === "/" ? page.title : `${page.title} · ${config.name}`;
+  const url = `${siteUrl}${page.path}`;
+  const content = (page.type === "article" ? articleFrame(page) : page.body).replace("<!-- article-list -->", articleList(page.path));
+  const navLinks = ["/why/", "/gmail-chrome/", "/mac-app/"].map((path) => link(path, byPath.get(path)?.nav ?? path, page.path));
+  const footerLinks = [...config.articles, ...config.footer].map((path) => `<li>${link(path, byPath.get(path)?.nav ?? path, page.path)}</li>`);
+
   return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(fullTitle)}</title>
-<meta name="description" content="${escapeHtml(description)}">
-<meta name="color-scheme" content="light dark">
+<meta name="description" content="${escapeHtml(page.description)}">
+${page.noindex ? `<meta name="robots" content="noindex">\n` : `<link rel="canonical" href="${url}">\n`}<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="${page.type === "article" ? "article" : "website"}">
+<meta property="og:site_name" content="${escapeHtml(config.name)}">
+<meta property="og:title" content="${escapeHtml(page.title)}">
+<meta property="og:description" content="${escapeHtml(page.description)}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${siteUrl}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="한글 파일명 정리기: Mac 한글 파일명을 Windows에서도 안 깨지게">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/site.css">
-${script ? moduleTags(script) : ""}</head>
+${page.noindex ? "" : `<script type="application/ld+json">${jsonLd(page, url)}</script>\n`}${page.script ? moduleTags(page.script) : ""}</head>
 <body>
 <a class="skip-link" href="#main">본문으로 건너뛰기</a>
 <header class="site-header">
-  <a class="site-name" href="/">한글 파일명 정리기</a>
+  <a class="site-name" href="/">${escapeHtml(config.name)}</a>
+  <nav class="site-nav" aria-label="설명 글">${navLinks.join("")}</nav>
 </header>
-${body.trim()}
+${content}
 <footer class="site-footer">
+  <nav aria-label="사이트 안내"><ul class="footer-links">${footerLinks.join("")}</ul></nav>
   <p>파일은 서버로 전송되지 않습니다. 모든 처리는 이 브라우저 안에서만 일어납니다.</p>
 </footer>
 </body>
 </html>
 `;
+}
+
+/** Links to the articles, each with its description; the current page is left out. @param {string} current */
+function articleList(current) {
+  const items = config.articles
+    .filter((path) => path !== current)
+    .map((path) => byPath.get(path))
+    .map((other) => `<li><a href="${other.path}">${escapeHtml(other.title)}</a><span>${escapeHtml(other.description)}</span></li>`);
+  return `<ul class="article-list">\n${items.join("\n")}\n</ul>`;
+}
+
+/** @param {Page} page */
+function articleFrame(page) {
+  return `<main id="main" class="article-page">
+<article class="article">
+<p class="breadcrumb"><a href="/">${escapeHtml(config.name)}</a> <span aria-hidden="true">›</span> 설명 글</p>
+<div class="ad-slot" data-slot="article-top"></div>
+${page.body}
+${page.updated ? `<p class="updated">마지막으로 고친 날: <time datetime="${page.updated}">${koreanDate(page.updated)}</time></p>\n` : ""}<aside class="cta" aria-label="도구로 가기">
+  <p><strong>파일 이름을 지금 고치려면</strong> 파일·폴더·ZIP을 넣으면 Windows에서도 그대로 보이는 이름으로 고친 ZIP을 바로 받습니다. 파일은 서버로 전송되지 않습니다.</p>
+  <a class="button primary" href="/">한글 파일명 정리기 열기</a>
+</aside>
+<div class="ad-slot" data-slot="article-bottom"></div>
+</article>
+<nav class="more-articles" aria-labelledby="more-articles-title">
+<h2 id="more-articles-title">다른 글</h2>
+<!-- article-list -->
+</nav>
+</main>`;
+}
+
+/** @param {Page} page @param {string} url */
+function jsonLd(page, url) {
+  const author = { "@type": "Person", name: config.author.name, url: config.author.url };
+  const data =
+    page.type === "tool"
+      ? {
+          "@context": "https://schema.org",
+          "@type": "WebApplication",
+          name: config.name,
+          url,
+          description: page.description,
+          applicationCategory: "UtilitiesApplication",
+          operatingSystem: "Windows, macOS, Android, iOS",
+          browserRequirements: "JavaScript",
+          inLanguage: "ko",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "KRW" },
+          author
+        }
+      : {
+          "@context": "https://schema.org",
+          "@type": page.type === "article" ? "Article" : "WebPage",
+          headline: page.title,
+          description: page.description,
+          inLanguage: "ko",
+          mainEntityOfPage: url,
+          ...(page.published ? { datePublished: page.published } : {}),
+          ...(page.updated ? { dateModified: page.updated } : {}),
+          image: `${siteUrl}/og.png`,
+          author
+        };
+  // "<" is escaped so the JSON can never close the script element.
+  return JSON.stringify(data).replaceAll("<", `${String.fromCharCode(92)}u003c`);
+}
+
+function sitemap() {
+  const entries = pages
+    .filter((page) => !page.noindex && !page.file)
+    .sort((a, b) => a.path.localeCompare(b.path))
+    .map((page) => `  <url><loc>${siteUrl}${page.path}</loc>${page.updated ? `<lastmod>${page.updated}</lastmod>` : ""}</url>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join("\n")}\n</urlset>\n`;
+}
+
+/**
+ * @param {{ updated: string, rows: Array<{ browser: string, service: string, attached: string, result: "ok" | "broken" | "pending", evidence: "manual" | "script" | "inference", checked: string, note?: string }> }} data
+ */
+function mailTestTable(data) {
+  const results = { ok: "정상", broken: "깨짐", pending: "확인 예정" };
+  const evidence = { manual: "사람이 직접", script: "메일 왕복 스크립트", inference: "추론" };
+  const rows = data.rows.map(
+    (row) => `<tr class="result-${row.result}">
+  <td>${escapeHtml(row.browser)}</td>
+  <td>${escapeHtml(row.service)}</td>
+  <td>${escapeHtml(row.attached)}</td>
+  <td><strong>${results[row.result]}</strong>${row.note ? `<br><span class="cell-note">${escapeHtml(row.note)}</span>` : ""}</td>
+  <td>${evidence[row.evidence]}<br><span class="cell-note">${escapeHtml(row.checked)}</span></td>
+</tr>`
+  );
+  return `<div class="table-scroll"><table class="data-table">
+<caption>메일로 보낸 뒤 Windows에서 본 첨부 파일 이름 (표 갱신: <time datetime="${data.updated}">${koreanDate(data.updated)}</time>)</caption>
+<thead><tr><th scope="col">보낸 브라우저</th><th scope="col">메일</th><th scope="col">첨부한 것</th><th scope="col">Windows에서 본 이름</th><th scope="col">확인 방법</th></tr></thead>
+<tbody>
+${rows.join("\n")}
+</tbody>
+</table></div>`;
 }
 
 /**
@@ -117,25 +268,20 @@ function moduleTags(script) {
 function checkLinks(written) {
   const missing = [];
   for (const { path, html } of written) {
-    for (const [, , link] of html.matchAll(/\s(?:href|src)=(["'])(.*?)\1/g)) {
+    for (const [, , target] of html.matchAll(/\s(?:href|src)=(["'])(.*?)\1/g)) {
       // Other sites, mail links and in-page anchors are not checked; everything else is resolved against the page.
-      if (/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(link) || link === "") {
+      if (/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(target) || target === "") {
         continue;
       }
       let href;
       try {
-        href = decodeURIComponent(new URL(link, `https://site.invalid${path}`).pathname);
+        href = decodeURIComponent(new URL(target, `https://site.invalid${path}`).pathname);
       } catch {
-        missing.push(`${path} → ${link} (malformed)`);
+        missing.push(`${path} → ${target} (malformed)`);
         continue;
       }
       const file = href.endsWith("/") ? join(dist, href, "index.html") : join(dist, href);
-      if (existsSync(file)) {
-        continue;
-      }
-      if (plannedPages.has(href)) {
-        console.warn(`warning: ${path} links to ${href}, which is not written yet`);
-      } else {
+      if (!existsSync(file)) {
         missing.push(`${path} → ${href}`);
       }
     }
@@ -143,6 +289,17 @@ function checkLinks(written) {
   if (missing.length > 0) {
     throw new Error(`Links to missing files:\n  ${missing.join("\n  ")}`);
   }
+}
+
+/** A link, marked as the current page where it is one. @param {string} path @param {string} text @param {string} current */
+function link(path, text, current) {
+  return path === current ? `<a href="${path}" aria-current="page">${escapeHtml(text)}</a>` : `<a href="${path}">${escapeHtml(text)}</a>`;
+}
+
+/** "2026-10-19" → "2026년 10월 19일". @param {string} date */
+function koreanDate(date) {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${year}년 ${month}월 ${day}일`;
 }
 
 /** @param {string} folder @returns {string[]} */

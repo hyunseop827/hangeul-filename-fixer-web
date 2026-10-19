@@ -1,0 +1,47 @@
+---
+{
+  "title": "Mac 앱: 한글 파일명 정리기 (macOS)",
+  "nav": "Mac 앱",
+  "description": "같은 규칙으로 파일 이름을 고치는 macOS 앱입니다. 파일 하나를 넣으면 Windows에서도 안 깨지는 이름의 사본을 만들고, 원본은 그대로 둡니다. 무료, macOS 12 이상.",
+  "type": "article",
+  "published": "2026-10-19",
+  "updated": "2026-10-19"
+}
+---
+<h1>Mac 앱: 한글 파일명 정리기</h1>
+<p class="lead">이 사이트와 같은 규칙으로 파일 이름을 고치는 macOS 앱입니다. 파일 하나를 넣으면 이름을 완성형(NFC)으로 정리한 <strong>새 사본</strong>을 만들고, 원본은 건드리지 않습니다.</p>
+
+<p><a class="button primary" href="https://github.com/hyunseop827/hangeul-filename-fixer/releases/latest/download/hangeul-filename-fixer.dmg">최신 버전 DMG 받기</a></p>
+<p class="small">macOS 12 Monterey 이상 · Apple Silicon과 Intel을 모두 지원하는 유니버설 앱 · 약 3MB · 무료. 버전별 파일과 바뀐 점은 <a href="https://github.com/hyunseop827/hangeul-filename-fixer/releases">GitHub Releases</a>에, 소스 코드는 <a href="https://github.com/hyunseop827/hangeul-filename-fixer">GitHub 저장소</a>에 있습니다.</p>
+
+<h2>웹과 앱, 무엇을 쓸까</h2>
+<div class="table-scroll"><table class="data-table">
+  <thead><tr><th scope="col"></th><th scope="col">이 사이트</th><th scope="col">Mac 앱</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">넣을 수 있는 것</th><td>파일 여러 개, 폴더, ZIP</td><td>파일 하나</td></tr>
+    <tr><th scope="row">결과</th><td>고친 이름을 담은 ZIP</td><td>고친 이름의 사본 파일</td></tr>
+    <tr><th scope="row">이름 바꾸기</th><td>없음(자동 정리만)</td><td>새 이름을 직접 입력할 수 있음</td></tr>
+    <tr><th scope="row">설치</th><td>필요 없음, Windows·휴대폰에서도</td><td>macOS 12 이상에 설치</td></tr>
+    <tr><th scope="row">메일 첨부</th><td>ZIP 그대로 첨부하면 이름이 바뀌지 않음</td><td>Chrome + Gmail에서는 다시 깨질 수 있어 Safari 권장</td></tr>
+  </tbody>
+</table></div>
+<p>메일로 보낼 때는 이 사이트의 ZIP이 가장 안전합니다(<a href="/gmail-chrome/">이유</a>). ZIP을 받지 않는 제출 사이트처럼 <strong>파일 하나 자체</strong>가 필요할 때는 앱이 편합니다. 앱은 사본을 만든 뒤 실제로 저장된 이름이 완성형인지 다시 읽어 확인합니다.</p>
+
+<h2>처음 열 때</h2>
+<p>개인이 배포하는 앱이라 Apple의 공증을 받지 않았습니다. 처음 열 때 macOS가 'Apple이 악성 코드가 없음을 확인할 수 없습니다'라는 경고를 띄울 수 있습니다. 공증을 받지 않았다는 뜻이지, 악성 코드가 발견되었다는 뜻은 아닙니다.</p>
+<ol class="steps">
+  <li>DMG를 열고 <code>한글 파일명 정리기.app</code>을 <code>응용 프로그램</code> 폴더로 옮깁니다.</li>
+  <li><strong>macOS 15 이상</strong>: 앱을 한 번 실행해 경고창을 닫은 뒤, <code>시스템 설정</code> → <code>개인정보 보호 및 보안</code>의 <code>그래도 열기</code>를 누릅니다.</li>
+  <li><strong>macOS 12~14</strong>: Finder에서 앱을 Control-클릭(우클릭)하고 <code>열기</code>를 누른 뒤, 경고창에서 다시 <code>열기</code>를 누릅니다.</li>
+</ol>
+<p>자세한 방법은 <a href="https://github.com/hyunseop827/hangeul-filename-fixer#다운로드-및-처음-실행">저장소의 안내</a>에 있습니다. 2.0.0부터는 앱 안에서 업데이트할 수 있습니다.</p>
+
+<h2>알아 둘 점</h2>
+<ul>
+  <li><strong>USB 메모리나 외장 드라이브</strong>(exFAT, FAT32, Mac OS 확장)에는 한글 이름의 사본을 만들 수 없습니다. macOS가 이런 드라이브의 파일 이름을 자모 분리형으로 돌려주기 때문입니다. 내장 디스크의 폴더에 저장하세요.</li>
+  <li>원본과 같은 폴더에 원래 이름으로 저장하면 이름 끝에 <code> (1)</code>이 붙습니다. Mac은 자모 분리형과 완성형 이름을 같은 이름으로 보기 때문입니다. 다른 폴더를 고르면 붙지 않습니다.</li>
+  <li>폴더, 앱, 패키지 형식 문서는 아직 넣을 수 없습니다. 폴더는 이 사이트에서 ZIP으로 정리하세요.</li>
+</ul>
+
+<h2>개인정보</h2>
+<p>앱에는 계정이 없고 사용 기록을 모으지 않습니다. 인터넷에 연결하는 것은 업데이트 확인뿐이며, 파일 이름이나 내용 같은 정보는 보내지 않습니다.</p>
