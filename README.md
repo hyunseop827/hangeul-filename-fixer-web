@@ -202,6 +202,10 @@ Worker 설정은 [wrangler.jsonc](wrangler.jsonc)에 있습니다. 지금은 Wor
 - `"indexable": false` (지금, 글 검수 중): 모든 페이지에 `<meta name="robots" content="noindex">`, 모든 응답에 `X-Robots-Tag: noindex` 헤더를 붙이고 sitemap을 만들지 않습니다. robots.txt는 수집을 막지 않습니다(막으면 검색 엔진이 noindex를 읽지 못합니다).
 - `"indexable": true`로 바꾸고 main에 올리면 검색에 노출되고 sitemap과 robots.txt의 `Sitemap:` 줄이 생깁니다. 공개한 뒤 Google Search Console 등에 sitemap(`/sitemap.xml`)을 제출하면 됩니다.
 
+## 후속 작업
+
+남은 확인, 정할 것, 처리방침에 적은 약속, 광고를 붙일 때 할 일은 [docs/follow-up.md](docs/follow-up.md)에 있습니다.
+
 ## 라이선스
 
 아직 정하지 않았습니다. (macOS 앱의 라이선스는 광고 수익을 내는 배포를 금지하므로, 광고 자리가 있는 이 사이트에는 따로 정해야 합니다.)
