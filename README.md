@@ -1,6 +1,6 @@
 # 한글 파일명 정리기 (웹)
 
-Mac에서 만든 한글 파일명이 Windows에서 `ㅎㅏㄴㄱㅡㄹ`처럼 풀어져 보이지 않게, 브라우저 안에서 이름을 고쳐 ZIP으로 내려 주는 사이트입니다. Mac에서 만든 파일을 Windows를 쓰는 상대에게 보낼 때 쓰도록 만들었습니다.
+Mac에서 만든 한글 파일명이 Windows에서 `ㅎㅏㄴㄱㅡㄹ`처럼 풀어져 보이지 않게, 브라우저 안에서 이름을 고쳐 ZIP으로 내려 주는 사이트입니다. Mac에서 만든 파일을 Windows 사용자에게 보낼 때 쓰도록 만들었습니다.
 
 **사이트 바로 가기: [hangeul-filename-fixer-web.hs827.workers.dev](https://hangeul-filename-fixer-web.hs827.workers.dev)**
 

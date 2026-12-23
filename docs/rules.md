@@ -19,13 +19,13 @@ macOS 앱의 `Naming.swift`(원본은 Electron 시절 `electron/naming.ts`)와 �
 - 정리 후 한 폴더 안에서 이름이 겹치면(대소문자 무시, NTFS처럼) `이름 (2).ext`. 이미 맞는 이름이 우선, 폴더는 `이름 (2)`
 - 경로가 길면 표에 경고만 (파일 160자, 폴더 148자 넘으면. 이름은 자르지 않음)
 
-**사양 글과 다른 점** (Swift와 같은 결과가 우선이라 Swift를 따름): 빈 이름은 `unnamed`가 아니라 `파일`, 예약 이름은 뒤가 아니라 앞에 `_`, 제어 문자는 지우지 않고 `_`로 바꿈, 예약 이름에 `COM¹²³`·`LPT¹²³` 포함. `CONIN$`·`CONOUT$`는 Swift와 같이 예약 이름으로 보지 않습니다.
+**사양 글(이 저장소에는 없음)과 다른 점** (Swift와 같은 결과가 우선이라 Swift를 따름): 빈 이름은 `unnamed`가 아니라 `파일`, 예약 이름은 뒤가 아니라 앞에 `_`, 제어 문자는 지우지 않고 `_`로 바꿈, 예약 이름에 `COM¹²³`·`LPT¹²³` 포함. `CONIN$`·`CONOUT$`는 Swift와 같이 예약 이름으로 보지 않습니다.
 
 그 밖에 이 사이트가 정한 것: macOS 메타데이터(`.DS_Store`, 짝이 있는 `._x`, `__MACOSX`, `Icon\r`, `.Trashes`, `.Spotlight-V100` 등)와 심볼릭 링크, 암호화된 ZIP 항목은 ZIP에 넣지 않고 표에 "제외"로 보여 줍니다. NFC/NFD 표기만 다른 같은 폴더는 하나로 합칩니다.
 
 ## ZIP 기록 규칙
 
-- **기본 ZIP**: 이름은 NFC UTF-8, 모든 항목에 general purpose bit 11(UTF-8 플래그). "version made by"는 Unix.
+- **기본 ZIP**: 이름은 NFC UTF-8, 모든 항목에 general purpose bit 11(UTF-8 플래그). "version made by"는 새 파일은 Unix, 드롭한 ZIP에서 복사한 항목은 원본의 값 그대로.
 - **CP949 ZIP**: 이름을 CP949 바이트로, bit 11 끔, "version made by"는 MS-DOS(7-Zip은 Unix에서 만든 항목의 비UTF-8 이름을 UTF-8로 읽기 때문). CP949로 쓸 수 없는 글자는 `_`로 바꾸고 표에 경고. CP949 표는 Python `cp949` 코덱에서 만들었고 WHATWG euc-kr 색인·Microsoft bestfit949와 17,048개 모두 일치합니다.
 - 새 파일은 무압축 저장하고, 파일을 메모리에 복사하지 않고 Blob 조각으로 이어 붙입니다(수백 MB도 탭이 멈추지 않게 CRC 계산 중 16ms마다 양보). 드롭한 ZIP의 항목은 압축 데이터·CRC·시간·속성을 그대로 복사하고 이름만 새로 씁니다.
 - 시간은 원본 유지: DOS 시간(로컬) + 0x5455 확장 타임스탬프(UTC). ZIP64는 필요할 때만.

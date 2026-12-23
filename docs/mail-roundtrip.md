@@ -18,7 +18,7 @@ npm run mail-roundtrip
 
 1. [Google Cloud Console](https://console.cloud.google.com/)에서 프로젝트를 만들고 **Gmail API**를 사용 설정합니다.
 2. **OAuth 동의 화면**: 사용자 유형 "외부", 게시 상태 "테스트"로 두고 **테스트 사용자에 내 Gmail 주소**(그리고 `--to`로 쓸 두 번째 Gmail 주소)를 넣습니다.
-3. **사용자 인증 정보 → OAuth 클라이언트 ID → 애플리케이션 유형 "데스크톱 앱"**을 만들고, **만든 직후 뜨는 창에서 JSON을 내려받아** `scripts/mail-roundtrip.client.json`으로 저장합니다(또는 `--client 경로`). 나중에는 클라이언트 보안 비밀이 다시 보이지 않을 수 있습니다.
+3. **사용자 인증 정보 → OAuth 클라이언트 ID → 애플리케이션 유형 데스크톱 앱**을 만들고, **만든 직후 뜨는 창에서 JSON을 내려받아** `scripts/mail-roundtrip.client.json`으로 저장합니다(또는 `--client 경로`). 나중에는 클라이언트 보안 비밀이 다시 보이지 않을 수 있습니다.
 4. 첫 `--send` 때 브라우저가 열리고 권한(메일 보내기 `gmail.send`, 메일 읽기 `gmail.readonly`)을 묻습니다. **권한 체크박스를 모두 켜세요.** 하나라도 빠지면 스크립트가 토큰을 저장하지 않고 멈춥니다. "Google에서 확인하지 않은 앱" 경고는 내 프로젝트이므로 계속 진행하면 됩니다. 받은 refresh token은 `scripts/mail-roundtrip.local.json`(권한 600)에, `--to`로 쓴 두 번째 계정의 것은 `scripts/mail-roundtrip.receiver.local.json`에 저장됩니다. 두 번째 계정에는 메일 읽기 권한만 묻습니다.
 
 클라이언트 JSON과 토큰 파일, Google이 붙이는 기본 이름(`client_secret_*.json`)은 `.gitignore`에 들어 있습니다. 게시 상태가 "테스트"인 앱의 refresh token은 7일 뒤 만료됩니다. 그러면 스크립트가 알아서 토큰 파일을 지우고 다시 동의를 받습니다. 권한은 [Google 계정의 서드파티 액세스](https://myaccount.google.com/permissions)에서 언제든 거둘 수 있습니다.

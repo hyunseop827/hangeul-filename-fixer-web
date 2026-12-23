@@ -6,8 +6,8 @@
 
 1. **정적 사이트.** 파일 내용과 이름은 서버로 보내지 않습니다. 외부 요청이 없고(웹폰트도 쓰지 않음), CSP는 `script-src 'self'`·`style-src 'self'`에 Trusted Types까지 켭니다. Cloudflare Workers(정적 자산)로 배포합니다.
 2. **의존성 최소.** 런타임 의존성은 0입니다. ZIP 읽기·쓰기도 직접 구현했습니다(새 파일은 무압축 저장, 드롭한 ZIP의 항목은 압축 데이터 그대로 복사). 개발 의존성은 `@playwright/test`와 배포용 `wrangler` 둘이고 버전을 고정합니다.
-3. **원본은 바꾸지 않습니다.** 항상 새 ZIP을 만듭니다.
-4. **선택지는 최소.** 드롭 → 표 → ZIP 받기가 전부이고, 옵션은 "구형 Windows용(CP949) ZIP도 함께 받기" 하나입니다.
+3. **원본은 바꾸지 않습니다.** 결과는 항상 새로 만든 파일로 내려 줍니다(기본은 새 ZIP).
+4. **선택지는 최소.** 드롭 → 표 → ZIP 받기가 기본 흐름이고, 옵션은 "구형 Windows용(CP949) ZIP도 함께 받기" 하나입니다. ZIP 없이 하나씩 받는 "파일 그대로 받기"도 있지만 메일 첨부에는 권하지 않습니다.
 
 ## 구조
 
@@ -72,7 +72,7 @@ npm run test:e2e
 npm run test:e2e:workers
 ```
 
-**Swift 대조** — macOS 앱의 `Naming.swift`를 직접 컴파일해 38만여 개 이름을 JavaScript 결과와 비교합니다. macOS와 Xcode가 필요합니다.
+**Swift 대조** — macOS 앱의 `Naming.swift`를 직접 컴파일해 38만여 개 이름을 JavaScript 결과와 비교합니다. macOS와 Xcode가 필요하고, 앱 저장소를 GitHub에서 내려받으므로 git과 네트워크도 필요합니다(받아 둔 저장소를 쓰려면 `npm run test:swift-parity -- --repo 경로`).
 
 ```bash
 npm run test:swift-parity
@@ -92,6 +92,6 @@ CHROME_PATH="$(ls -d ~/Library/Caches/ms-playwright/chromium-*/chrome-mac*/*.app
 
 **사람이 직접 하는 확인** — Windows 화면에서 이름이 어떻게 보이는지와 브라우저로 Gmail 웹에 첨부하는 경로는 자동 테스트로 볼 수 없습니다. 순서와 준비물(`npm run manual-kit`)은 [manual-checks.md](manual-checks.md)에 있습니다.
 
-**메일 왕복** — Gmail API로 `fixed-files.zip`을 보내고 받은 메일을 검사하는 스크립트(`npm run mail-roundtrip`)는 [mail-roundtrip.md](mail-roundtrip.md)에 있습니다.
+**메일 왕복** — Gmail API로 `fixed-files.zip`을 보내고 받은 메일을 검사하는 스크립트(`npm run mail-roundtrip`)의 준비와 실행 방법은 [mail-roundtrip.md](mail-roundtrip.md)에 있습니다.
 
 생성물 다시 만들기: CP949 표 `npm run gen:cp949`(Python 필요), OG 이미지 `node scripts/make-og-image.mjs`(Playwright Chromium 필요).

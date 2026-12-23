@@ -1,6 +1,6 @@
 # 후속 작업
 
-도구, 설명 글, 배포까지 1단계는 끝났습니다. 사이트(https://hangeul-filename-fixer-web.hs827.workers.dev)는 검색 노출을 막은 채(`"indexable": false`) 올라가 있습니다. 아래는 남은 일입니다. 끝난 항목은 이 문서에서 지우고, 결과는 "결과를 적는 곳"에 반영합니다.
+도구, 설명 글, 배포까지 1단계는 끝났습니다. 사이트(<https://hangeul-filename-fixer-web.hs827.workers.dev>)는 검색 노출을 막은 채(`"indexable": false`) 올라가 있습니다. 아래는 남은 일입니다. 끝난 항목은 이 문서에서 지우고, 결과는 "결과를 적는 곳"에 반영합니다.
 
 기준: 2026년 12월 23일, main `6eaa50b`.
 
