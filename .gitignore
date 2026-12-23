@@ -5,11 +5,12 @@ playwright-report/
 .DS_Store
 .env
 .env.*
+.dev.vars*
 scripts/mail-roundtrip.local.json
-.claude/scheduled_tasks.lock
-.claude/launch.json
+.claude/
 scripts/mail-roundtrip.client.json
 scripts/mail-roundtrip.receiver.local.json
 client_secret_*.json
 .wrangler/
-results/manual-kit/
+results/
+*.report.html

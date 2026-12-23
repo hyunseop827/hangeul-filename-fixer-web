@@ -31,7 +31,7 @@ npm run manual-kit
 
 ## 2. Chrome으로 Gmail 웹에 첨부 (Mac에서 5분)
 
-1. Chrome에서 사이트(https://hangeul-filename-fixer-web.hs827.workers.dev, 또는 `npm run serve`의 http://127.0.0.1:4173)를 엽니다. `mac-names/` 안의 파일과 폴더를 모두 끌어다 놓고 **정리된 파일 받기(ZIP)**를 누릅니다.
+1. Chrome에서 사이트(<https://hangeul-filename-fixer-web.hs827.workers.dev>, 또는 `npm run serve`의 <http://127.0.0.1:4173>)를 엽니다. `mac-names/` 안의 파일과 폴더를 모두 끌어다 놓고 **정리된 파일 받기(ZIP)** 버튼을 누릅니다.
 2. 받은 `fixed-files.zip`을 다운로드 폴더에서 **바탕화면으로 옮깁니다**. 나중에 메일로 받을 사본과 섞이지 않게 하려는 것입니다.
 3. 같은 Chrome에서 Gmail을 열어 **내게** 새 메일을 쓰고, 바탕화면의 `fixed-files.zip`을 첨부해 보냅니다.
 4. 받은 메일을 열고 오른쪽 위 **⋮ → 원본 보기**를 누른 뒤 `filename=`을 찾습니다. `filename=fixed-files.zip` 또는 `filename="fixed-files.zip"`이어야 합니다.
