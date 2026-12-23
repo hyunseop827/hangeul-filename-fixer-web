@@ -3,7 +3,9 @@
   "name": "hangeul-filename-fixer-web",
   "compatibility_date": "2026-10-01",
 
-  // Version URLs (<version>-<name>.<subdomain>.workers.dev) are off, so superseded builds do not stay public.
+  // The workers.dev address stays on; Version URLs (<version>-<name>.<subdomain>.workers.dev) are off, so
+  // superseded builds do not stay public. Both are written out: wrangler's defaults change once a route is added.
+  "workers_dev": true,
   "preview_urls": false,
 
   // The whole site is static: dist/, made by `npm run build`. There is no Worker script yet; to add server code
