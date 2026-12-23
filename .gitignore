@@ -13,3 +13,4 @@ scripts/mail-roundtrip.receiver.local.json
 client_secret_*.json
 .wrangler/
 results/
+*.report.html
