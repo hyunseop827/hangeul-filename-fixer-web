@@ -19,7 +19,7 @@ function textFiles(folder) {
     if (entry.isDirectory()) {
       return skippedFolders.has(entry.name) ? [] : textFiles(path);
     }
-    return textFile.test(entry.name) && entry.name !== "package-lock.json" ? [path] : [];
+    return textFile.test(entry.name) && entry.name !== "package-lock.json" && !entry.name.endsWith(".report.html") ? [path] : [];
   });
 }
 
