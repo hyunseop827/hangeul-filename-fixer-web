@@ -17,6 +17,7 @@ Worker 설정은 [wrangler.jsonc](../wrangler.jsonc)에 있습니다. 지금은 
 - 응답 헤더(CSP 등)는 [site/public/_headers](../site/public/_headers)에서, 404는 `dist/404.html`(`not_found_handling: "404-page"`)에서 나옵니다. `/why`는 `/why/`로 이동합니다.
 - Cloudflare 빌드 이미지(Ubuntu)에는 Python과 unzip이 있어 그 교차 확인 테스트도 빌드 때 돕니다(unzip은 `C.UTF-8` 로케일로 실행). bsdtar·ditto·Swift가 필요한 테스트는 macOS에서만 돌고 빌드 때는 건너뜁니다.
 - **미리보기(non-production) 빌드는 꺼 두세요.** 켜 두면 main이 아닌 브랜치를 push할 때마다 공개 미리보기 주소가 생깁니다. 이 저장소는 feature 브랜치를 push하지 않는 흐름입니다.
+- **버전별 주소(Version URL)는 꺼 둡니다.** 켜져 있으면 배포한 버전마다 따로 주소가 생겨 지난 버전(바뀌기 전의 개인정보처리방침 포함)이 계속 열리므로, [wrangler.jsonc](../wrangler.jsonc)에 `"preview_urls": false`를 적어 배포할 때마다 꺼진 상태로 맞춥니다.
 - **Cloudflare Web Analytics는 켜지 마세요.** 개인정보처리방침에 "방문 통계 도구를 쓰지 않는다"고 적혀 있습니다. 광고를 붙일 때도 그 전에 방침을 고쳐야 합니다.
 - 대시보드를 쓰지 않고 내 컴퓨터에서 바로 배포하려면 `npm run deploy`(`npm run check` → `wrangler deploy`, Cloudflare 로그인 필요).
 
