@@ -20,10 +20,10 @@
 // back may be the sent message itself; the results record whether it was. --to sends to a second Gmail account and
 // reads the copy that account received, which is the stronger check.
 //
-// One-time setup (see README): a Google Cloud project with the Gmail API enabled and an OAuth client of type
-// "Desktop app", saved as scripts/mail-roundtrip.client.json (or passed with --client). The first --send opens the
-// browser for consent (tick every box); the refresh token is kept in scripts/mail-roundtrip.local.json, and the
-// second account's in scripts/mail-roundtrip.receiver.local.json. These files are git-ignored.
+// One-time setup (see docs/mail-roundtrip.md): a Google Cloud project with the Gmail API enabled and an OAuth client
+// of type "Desktop app", saved as scripts/mail-roundtrip.client.json (or passed with --client). The first --send
+// opens the browser for consent (tick every box); the refresh token is kept in scripts/mail-roundtrip.local.json,
+// and the second account's in scripts/mail-roundtrip.receiver.local.json. These files are git-ignored.
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -592,7 +592,7 @@ async function main() {
   }
 
   if (!existsSync(options.client)) {
-    throw new Error(`OAuth client file not found: ${options.client}\nSee README, "메일 왕복 스크립트".`);
+    throw new Error(`OAuth client file not found: ${options.client}\nSee docs/mail-roundtrip.md, "처음 한 번 준비".`);
   }
   const json = JSON.parse(readFileSync(options.client, "utf8"));
   const client = json.installed ?? json.web ?? json;

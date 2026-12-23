@@ -12,7 +12,7 @@
 | 1.2 | Windows에서 두 ZIP 열기 | 사람 | Windows PC | `/mail-test/`의 "Windows에서 풀었을 때" 문단, 첫 화면 "궁금한 점", `/why/`·`/gmail-chrome/`의 "확인하는 중" 문구 |
 | 1.3 | Safari + Gmail 웹에 첨부 | 사람 | Safari, Gmail | mail-test.json의 "Safari (Mac) · Gmail 웹" 줄 |
 | 1.4 | 네이버·Daum 메일에 첨부 (선택) | 사람 | 각 메일 계정 | mail-test.json의 "네이버 메일 · Daum 메일" 줄 |
-| 1.5 | 다른 Gmail 계정으로 메일 왕복 | 사람 | 두 번째 Gmail 계정, 스크립트의 OAuth 클라이언트([README](../README.md#처음-한-번-준비)) | `--update-table`이 "Gmail (다른 계정으로)" 줄을 고침 |
+| 1.5 | 다른 Gmail 계정으로 메일 왕복 | 사람 | 두 번째 Gmail 계정, 스크립트의 OAuth 클라이언트([mail-roundtrip.md](mail-roundtrip.md#처음-한-번-준비)) | `--update-table`이 "Gmail (다른 계정으로)" 줄을 고침 |
 | 1.6 | Safari에서 4GB가 넘는 파일 읽기 | Claude가 Playwright WebKit으로 먼저, 그다음 실제 Safari | 4GB가 넘는 시험 파일 | 문제가 있으면 첫 화면 안내와 README |
 
 1.2–1.4의 순서는 [manual-checks.md](manual-checks.md)에 있습니다. 1.5는 이렇게 실행합니다.
@@ -33,8 +33,8 @@ node scripts/mail-roundtrip.mjs --send --to 다른주소@gmail.com --update-tabl
 
 | 일 | 메모 |
 | --- | --- |
-| 웹 레포의 라이선스 | macOS 앱의 라이선스는 광고 수익을 내는 배포를 금지합니다. 광고를 붙이기 전에 정해야 합니다([README](../README.md#라이선스)) |
-| 검색 노출 켜기 | 글 검수가 끝나면 [site/site.json](../site/site.json)의 `"indexable"`을 `true`로 바꾸고, Google Search Console에 `/sitemap.xml`을 제출합니다([README](../README.md#검색-노출-막기--풀기)) |
+| 웹 레포의 라이선스 | macOS 앱의 라이선스는 광고 수익을 내는 배포를 금지합니다. 광고를 붙이기 전에 정해야 합니다 |
+| 검색 노출 켜기 | 글 검수가 끝나면 [site/site.json](../site/site.json)의 `"indexable"`을 `true`로 바꾸고, Google Search Console에 `/sitemap.xml`을 제출합니다([deploy.md](deploy.md#검색-노출-막기--풀기)) |
 | `CONIN$`·`CONOUT$`를 예약 이름으로 볼지 | 그렇게 하면 Mac 앱(Naming.swift)과 결과가 달라집니다. 바꾼다면 두 쪽을 같이 바꿉니다 |
 | 처리방침 7번에 2단계 인증 문장 | 문의 메일을 받는 Gmail 계정에 2단계 인증을 쓰고 있다면 한 줄 더합니다 |
 
