@@ -25,7 +25,7 @@ site/           페이지(site/pages), 스타일, 정적 파일(_headers, og.jpg
 scripts/        빌드, 로컬 서버, ZIP 검사기, Swift 대조, 메일 왕복, 수동 확인 꾸러미, CP949 표·OG 이미지 생성
 test/           단위·ZIP 바이트·사이트·메일 스크립트 테스트 (node:test)
 e2e/            브라우저 테스트 (Playwright)
-docs/           규칙, 개발·테스트, 배포, 메일 왕복, 사람이 직접 하는 확인, 후속 작업
+docs/           규칙, 개발·테스트, 배포, 메일 왕복, 사람이 직접 하는 확인, 후속 작업, README 그림(images/, 첫 화면이 바뀌면 다시 찍기)
 ```
 
 ## 개발
