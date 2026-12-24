@@ -24,7 +24,8 @@ import { crc32, inflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { decodeCp949 } from "../src/lib/cp949.js";
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+// ignoreBOM: a name that begins with U+FEFF is reported with it.
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const deviceNames = new Set(["CON", "PRN", "AUX", "NUL"]);
 for (const suffix of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "\u00b9", "\u00b2", "\u00b3"]) {
   deviceNames.add(`COM${suffix}`);

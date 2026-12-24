@@ -13,7 +13,7 @@ import { comparisonKey, makePlan, windowsFolderPathWarningLength, windowsPathWar
 import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
 import { readZip } from "../src/lib/zip-read.js";
 import { createZip } from "../src/lib/zip-write.js";
-import { buildRawZip } from "./rawzip.js";
+import { buildRawZip, unicodePathExtra } from "./rawzip.js";
 import { decomposed, withTemporaryFolder } from "./support.js";
 import { hasCommand } from "./tools.js";
 
@@ -617,6 +617,43 @@ describe("fifth review", () => {
       const again = await readZip(new Blob([written]));
       assert.deepEqual(again.map((item) => item.lastModified), [new Date(1980, 0, 1).getTime(), seconds * 1000]);
       assert.deepEqual(await bytesOf(await createZip(makePlan(again).entries)), written);
+    }
+  });
+
+  test("a byte order mark at the start of a name in a ZIP is read, and removed with a reason as in a file's name", async () => {
+    const name = "\ufeffa.txt";
+    const archive = buildRawZip([{ name: utf8(name), flags: 0x800, data: utf8("x") }]);
+    assert.equal(inspectZip(archive).entries[0].name, name, "the inspector reports the name as it is stored");
+
+    const items = await readZip(new Blob([archive]));
+    assert.deepEqual(items[0].path, [name]);
+    const rowOf = (plan) => [plan.rows[0].originalName, plan.rows[0].fixedName, plan.rows[0].reasons];
+    assert.deepEqual(rowOf(makePlan(items)), [name, "a.txt", [{ code: "leading-space" }]]);
+    assert.deepEqual(rowOf(makePlan(items)), rowOf(makePlan([{ path: [name], blob: new Blob(["x"]) }])));
+
+    // The same decoder reads the Unicode Path field and puts garbled names back.
+    const stored = utf8("stored.txt");
+    assert.deepEqual(decodeEntryPath(stored, 0, unicodePathExtra(stored, "\ufeff한글.txt")).path, ["\ufeff한글.txt"]);
+    assert.deepEqual(repairGarbledName(decodeCp437(utf8("\ufeff한글.txt"))), { name: "\ufeff한글.txt", how: "cp437-utf8" });
+
+    // These bytes are valid CP949 as well. The guess from the look of the name stays UTF-8: the mark is not a letter.
+    assert.deepEqual(decodeEntryPath(utf8("\ufeffécole.txt"), 0, new Uint8Array(0)).path, ["\ufeffécole.txt"]);
+
+    // A garbled path behind the mark is put back as it is without the mark, folder and file together.
+    const garbled = decodeCp437(cp949("과제/캡처.PNG"));
+    const repaired = { encoding: "utf8-flag", repaired: "cp437-cp949" };
+    const behindMark = decodeEntryPath(utf8(`\ufeff${garbled}`), 0x800, new Uint8Array(0));
+    assert.deepEqual([behindMark.path, behindMark.pathInfo], [["\ufeff과제", "캡처.PNG"], [repaired, repaired]]);
+    assert.deepEqual(decodeEntryPath(utf8(garbled), 0x800, new Uint8Array(0)).path, ["과제", "캡처.PNG"]);
+
+    // Only the first U+FEFF is the mark. A second one is a character of the name, and with it nothing is found garbled.
+    const twice = decodeEntryPath(utf8(`\ufeff\ufeff${garbled}`), 0x800, new Uint8Array(0));
+    assert.deepEqual([twice.path, twice.pathInfo.map((info) => info.repaired)], [`\ufeff\ufeff${garbled}`.split("/"), [null, null]]);
+
+    // So is a U+FEFF that does not begin the name, also where what stands in front of it is left out of the path.
+    for (const front of ["./", "/", "../"]) {
+      const further = decodeEntryPath(utf8(`${front}\ufeff${garbled}`), 0x800, new Uint8Array(0));
+      assert.deepEqual([further.path, further.pathInfo.map((info) => info.repaired)], [`\ufeff${garbled}`.split("/"), [null, null]]);
     }
   });
 });
