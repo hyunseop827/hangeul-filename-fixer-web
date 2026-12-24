@@ -1,17 +1,12 @@
 // Lists the entries of a dropped ZIP without decompressing anything: the central directory and each local header are
 // read with Blob.slice, so even a large archive costs only a few small reads per entry. The compressed data is later
 // copied as it is into the new archive (see zip-write.js).
+import { extraFields, max16, max32, windowsHosts } from "./zip-format.js";
 import { decodeEntryPath, possibleEncodings } from "./zip-names.js";
 
-const max16 = 0xffff;
-const max32 = 0xffffffff;
-
 /**
- * "Version made by" hosts that are DOS or Windows: their names may use a backslash as a separator, and a code page.
- * NTFS is 10 in PKWARE's list and 11 in Info-ZIP's and 7-Zip's (where 10 is TOPS-20), so both count.
+ * "Version made by" hosts that are Unix or macOS: a backslash is an ordinary character of a name, and names are UTF-8.
  */
-export const windowsHosts = new Set([0, 6, 10, 11, 14]);
-/** Unix and macOS, where a backslash is an ordinary character of a name and names are UTF-8. */
 const unixHosts = new Set([3, 19]);
 
 export class ZipReadError extends Error {
@@ -337,19 +332,8 @@ function entryTime(raw) {
 
 /** @param {Uint8Array} extra @param {number} wanted */
 function findExtraField(extra, wanted) {
-  const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
-  for (let position = 0; position + 4 <= extra.length; ) {
-    const id = view.getUint16(position, true);
-    const size = view.getUint16(position + 2, true);
-    if (position + 4 + size > extra.length) {
-      return null;
-    }
-    if (id === wanted) {
-      return extra.subarray(position + 4, position + 4 + size);
-    }
-    position += 4 + size;
-  }
-  return null;
+  const [first] = extraFields(extra, (id) => id === wanted);
+  return first?.data ?? null;
 }
 
 /** @param {Uint8Array} bytes @param {number} signature */

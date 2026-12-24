@@ -11,10 +11,8 @@
 // unflagged name from a Unix-made entry as UTF-8 and only uses the Windows code page for DOS and NTFS ones. ZIP64
 // records are added only when a size, an offset or the entry count needs them (or always, with zip64: "always").
 import { blobCrc32 } from "./crc32.js";
+import { extraFields, max16, max32, utf8Flag, windowsHosts } from "./zip-format.js";
 
-const utf8Flag = 1 << 11;
-const max16 = 0xffff;
-const max32 = 0xffffffff;
 const versionMadeByUnix = (3 << 8) | 20;
 const versionMadeByDos = (0 << 8) | 20;
 const fileMode = 0o100644;
@@ -22,8 +20,6 @@ const directoryMode = 0o040755;
 const dosReadOnlyAttribute = 0x01;
 const dosDirectoryAttribute = 0x10;
 const dosArchiveAttribute = 0x20;
-/** "Version made by" hosts whose external attributes are DOS attributes (11 is NTFS for Info-ZIP and 7-Zip). */
-const dosHosts = new Set([0, 6, 10, 11, 14]);
 
 /** Extra fields that describe the old name or the old layout, and so are not copied. */
 const staleExtraFields = new Set([0x0001, 0x7075, 0x6375]);
@@ -310,7 +306,7 @@ function rawFields(raw, isDirectory) {
 function dosMadeBy(versionMadeBy, externalAttributes, isDirectory) {
   const host = versionMadeBy >> 8;
   let attributes;
-  if (dosHosts.has(host)) {
+  if (windowsHosts.has(host)) {
     attributes = externalAttributes & 0xff;
   } else if (isDirectory) {
     attributes = dosDirectoryAttribute;
@@ -369,24 +365,8 @@ function extendedTimestamp(milliseconds) {
  * @param {Uint8Array} extra
  */
 function keepExtraFields(extra) {
-  const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
-  /** @type {Uint8Array[]} */
-  const kept = [];
-
-  for (let position = 0; position + 4 <= extra.length; ) {
-    const id = view.getUint16(position, true);
-    const size = view.getUint16(position + 2, true);
-    const next = position + 4 + size;
-    if (next > extra.length) {
-      break;
-    }
-    if (!staleExtraFields.has(id)) {
-      kept.push(extra.subarray(position, next));
-    }
-    position = next;
-  }
-
-  return concat(kept);
+  const kept = extraFields(extra, (id) => !staleExtraFields.has(id));
+  return concat(Array.from(kept, ({ bytes }) => bytes));
 }
 
 /** @param {number[]} values */

@@ -13,6 +13,7 @@
 // Latin-1, then stored again) is put back when that gives Hangul.
 import { decodeCp949, encodeCp949 } from "./cp949.js";
 import { crc32 } from "./crc32.js";
+import { extraFields, utf8Flag } from "./zip-format.js";
 
 /** Code page 437, bytes 0x80–0xFF. */
 const cp437High =
@@ -103,7 +104,7 @@ function isAscii(text) {
  */
 export function possibleEncodings(bytes, flags, extra) {
   const asUtf8 = tryUtf8(bytes);
-  if ((flags & (1 << 11) && asUtf8 !== null) || readUnicodePath(bytes, extra) !== null || bytes.every((byte) => byte < 0x80)) {
+  if ((flags & utf8Flag && asUtf8 !== null) || readUnicodePath(bytes, extra) !== null || bytes.every((byte) => byte < 0x80)) {
     return null;
   }
   return { utf8: asUtf8 !== null, cp949: decodeCp949(bytes) !== null };
@@ -116,7 +117,7 @@ export function possibleEncodings(bytes, flags, extra) {
 function decodeBytes(bytes, flags, extra, ambiguous) {
   const asUtf8 = tryUtf8(bytes);
 
-  if (flags & (1 << 11) && asUtf8 !== null) {
+  if (flags & utf8Flag && asUtf8 !== null) {
     return { name: asUtf8, encoding: "utf8-flag" };
   }
 
@@ -163,7 +164,7 @@ function looksLikeLatinWords(text) {
  * @returns {{ name: string, how: Repair } | null}
  */
 export function repairGarbledName(name) {
-  if ([...name].every((character) => character.charCodeAt(0) < 0x80)) {
+  if (isAscii(name)) {
     return null;
   }
 
@@ -246,17 +247,10 @@ function tryUtf8(bytes) {
  * @param {Uint8Array} nameBytes @param {Uint8Array} extra
  */
 function readUnicodePath(nameBytes, extra) {
-  const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
-  for (let position = 0; position + 4 <= extra.length; ) {
-    const id = view.getUint16(position, true);
-    const size = view.getUint16(position + 2, true);
-    if (position + 4 + size > extra.length) {
-      return null;
+  for (const { data } of extraFields(extra, (id) => id === 0x7075)) {
+    if (data.length >= 5 && data[0] === 1 && new DataView(data.buffer, data.byteOffset).getUint32(1, true) === crc32(nameBytes)) {
+      return tryUtf8(data.subarray(5));
     }
-    if (id === 0x7075 && size >= 5 && view.getUint8(position + 4) === 1 && view.getUint32(position + 5, true) === crc32(nameBytes)) {
-      return tryUtf8(extra.subarray(position + 9, position + 4 + size));
-    }
-    position += 4 + size;
   }
   return null;
 }
