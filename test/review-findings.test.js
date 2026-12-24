@@ -1,6 +1,6 @@
 // Regression tests for what the reviews found (the first: correctness, Windows, macOS). Each test names its finding.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -655,5 +655,36 @@ describe("fifth review", () => {
       const further = decodeEntryPath(utf8(`${front}\ufeff${garbled}`), 0x800, new Uint8Array(0));
       assert.deepEqual([further.path, further.pathInfo.map((info) => info.repaired)], [`\ufeff${garbled}`.split("/"), [null, null]]);
     }
+  });
+
+  test("zip-inspect started through a symbolic link checks the file, as when started by its own path", async () => {
+    await withTemporaryFolder(async (folder) => {
+      const script = fileURLToPath(new URL("../scripts/zip-inspect.mjs", import.meta.url));
+      const link = join(folder, "inspect.mjs");
+      symlinkSync(script, link);
+      const good = join(folder, "good.zip");
+      writeFileSync(good, await bytesOf(await createZip([{ name: "a.txt", blob: new Blob(["a"]), lastModified: 0 }])));
+      const bad = join(folder, "bad.zip");
+      writeFileSync(bad, "not a ZIP, only some text that is longer than an end record");
+
+      const run = (...args) => spawnSync(process.execPath, args, { encoding: "utf8" });
+      for (const [file, status, output] of [[good, 0, /^OK: 1 entries$/m], [bad, 1, /^FAILED:$/m]]) {
+        const direct = run(script, file);
+        assert.equal(direct.status, status, direct.stderr);
+        assert.match(direct.stdout, output);
+        const linked = run(link, file);
+        assert.deepEqual([linked.status, linked.stdout, linked.stderr], [direct.status, direct.stdout, direct.stderr]);
+      }
+
+      // Imported, it checks nothing: by a script and by -e that are given the bad ZIP (after -e the ZIP's path is in
+      // process.argv[1], where a script's path would be), and by -e alone, where node has no script path at all.
+      const importIt = `await import(${JSON.stringify(pathToFileURL(link).href)}); console.log("imported");`;
+      const importer = join(folder, "importer.mjs");
+      writeFileSync(importer, importIt);
+      const byEval = ["--input-type=module", "-e", importIt];
+      for (const imported of [run(importer, bad), run(...byEval, bad), run(...byEval)]) {
+        assert.deepEqual([imported.status, imported.stdout, imported.stderr], [0, "imported\n", ""]);
+      }
+    });
   });
 });

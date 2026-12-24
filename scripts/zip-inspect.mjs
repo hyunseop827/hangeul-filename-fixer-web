@@ -19,7 +19,7 @@
 // - every path segment is a valid Windows name (no < > : " / \ | ? * or control characters, no device name, no
 //   trailing dot or space), folders end with "/", no two paths are the same for Windows (letter case ignored), and
 //   no path is absolute or climbs with "..".
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { crc32, inflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { decodeCp949 } from "../src/lib/cp949.js";
@@ -329,7 +329,16 @@ function equalBytes(a, b) {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+/** True when node was started with this file, by its own path or through a symbolic link. */
+function startedAsScript() {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false; // imported where node has no script file (-e, the REPL)
+  }
+}
+
+if (startedAsScript()) {
   const args = process.argv.slice(2);
   const file = args.find((arg) => !arg.startsWith("--"));
   if (!file) {
