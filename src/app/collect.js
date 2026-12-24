@@ -97,8 +97,16 @@ async function sourcesFrom(topFiles, items) {
       plain.push(fileItem(file, [file.name]));
       continue;
     }
+    let readZip;
     try {
-      const { readZip } = await import("../lib/zip-read.js");
+      ({ readZip } = await import("../lib/zip-read.js"));
+    } catch {
+      // The reader itself did not load (the connection dropped, or the site was updated after the page was opened).
+      // The ZIP is left out and the user is told: put in as a file, it would come back unrepaired inside the new ZIP.
+      sources.push({ kind: "error", name: file.name, message: "ZIP을 여는 기능을 불러오지 못해 넣지 않았어요. 페이지를 새로 고친 뒤 다시 넣어 주세요." });
+      continue;
+    }
+    try {
       sources.push({ kind: "zip", name: file.name, size: file.size, lastModified: file.lastModified, items: await readZip(file) });
     } catch (error) {
       // Not a ZIP after all, or one that cannot be read: it goes in as a file, and the user is told.

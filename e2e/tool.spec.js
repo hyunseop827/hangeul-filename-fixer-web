@@ -220,6 +220,24 @@ test("a file that only looks like a ZIP goes in as a file, with a note", async (
   expect(report.entries.map((entry) => entry.name)).toEqual(["가짜.zip"]);
 });
 
+test("when the page cannot load its ZIP reader, the note says so and the ZIP is left out", async ({ page }) => {
+  await page.route("**/zip-read.js", (route) => route.abort());
+  const thrown = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
+  const zip = buildRawZip([{ name: Buffer.from("inside.txt"), data: Buffer.from("x") }]);
+  await page.locator("#file-input").setInputFiles([{ name: "과제.zip", mimeType: "application/zip", buffer: Buffer.from(zip) }, file("other.txt")]);
+
+  await expect(page.locator("#messages")).toHaveText("과제.zip: ZIP을 여는 기능을 불러오지 못해 넣지 않았어요. 페이지를 새로 고친 뒤 다시 넣어 주세요.");
+  // The ZIP is not in the list, so it cannot come back unrepaired inside the new ZIP.
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  const report = inspect((await download(page))["fixed-files.zip"]);
+  expect(report.entries.map((entry) => entry.name)).toEqual(["other.txt"]);
+
+  // The browser reports the request this test aborted on its console; nothing else went wrong on the page.
+  expect(thrown).toEqual([]);
+  errors = [];
+});
+
 test("the CP949 option adds fixed-files-cp949.zip, and the table shows what CP949 cannot say", async ({ page }) => {
   await page.locator("#file-input").setInputFiles([file(nfd("한글 보고서.hwp")), file("사진😀.jpg")]);
   await page.getByLabel("구형 Windows용(CP949) ZIP도 함께 받기").check();

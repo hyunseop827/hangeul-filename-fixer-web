@@ -1,12 +1,13 @@
 // Regression tests for what the reviews found (the first: correctness, Windows, macOS). Each test names its finding.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateRawSync, crc32 as zlibCrc32 } from "node:zlib";
 import { inspectZip } from "../scripts/zip-inspect.mjs";
-import { captureDrop, combineSources } from "../src/app/collect.js";
+import { captureDrop, combineSources, sourcesFromInput } from "../src/app/collect.js";
 import { decodeCp949, encodeCp949, replaceNonCp949 } from "../src/lib/cp949.js";
 import { comparisonKey, makePlan, windowsFolderPathWarningLength, windowsPathWarningLength } from "../src/lib/plan.js";
 import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
@@ -537,5 +538,47 @@ describe("fifth review", () => {
     const [{ items }] = /** @type {any[]} */ (sources);
     assert.deepEqual(items.map((item) => item.blob), files);
     assert.deepEqual(items.at(-1), { path: [`${many - 1}.txt`], blob: files.at(-1), size: 0, lastModified: 0 });
+  });
+
+  test("when the page cannot load its ZIP reader, the note says so and the ZIP is left out", async () => {
+    await withTemporaryFolder(async (folder) => {
+      // The page as a browser has it when the request for zip-read.js fails: every module but that one.
+      cpSync(fileURLToPath(new URL("../src", import.meta.url)), join(folder, "src"), { recursive: true });
+      rmSync(join(folder, "src", "lib", "zip-read.js"));
+      // Outside the checkout, Node has to be told that these .js files are modules.
+      writeFileSync(join(folder, "package.json"), JSON.stringify({ type: "module" }));
+      const page = await import(pathToFileURL(join(folder, "src", "app", "collect.js")).href);
+
+      const zip = new File([buildRawZip([{ name: utf8("안.txt"), data: utf8("x") }])], "과제.zip", { lastModified: 0 });
+      const memo = new File(["x"], "메모.txt", { lastModified: 0 });
+      const note = { kind: "error", name: "과제.zip", message: "ZIP을 여는 기능을 불러오지 못해 넣지 않았어요. 페이지를 새로 고친 뒤 다시 넣어 주세요." };
+      assert.deepEqual(await page.sourcesFromInput([zip, memo]), [{ kind: "files", items: [{ path: ["메모.txt"], blob: memo, size: 1, lastModified: 0 }] }, note]);
+      // Alone, it leaves nothing to show or download: no ZIP inside the new ZIP.
+      const alone = await page.sourcesFromInput([zip]);
+      assert.deepEqual(alone, [note]);
+      assert.deepEqual(page.combineSources(alone), []);
+    });
+  });
+
+  test("a ZIP that cannot be read still goes in as a file, with the note for what is wrong with it", async () => {
+    const good = buildRawZip([{ name: utf8("a.txt"), data: utf8("a") }]);
+    const end = good.length - 22;
+    const damagedDirectory = good.slice();
+    damagedDirectory[new DataView(good.buffer).getUint32(end + 16, true)] ^= 0xff;
+    const secondDisk = good.slice();
+    secondDisk[end + 4] = 1;
+
+    const notes = [
+      [utf8("not a zip"), "ZIP으로 읽을 수 없어 파일 그대로 넣었습니다."],
+      [damagedDirectory, "손상된 ZIP이라 안을 읽지 못해 파일 그대로 넣었습니다."],
+      [secondDisk, "여러 조각으로 나뉜 ZIP은 열 수 없어 파일 그대로 넣었습니다."]
+    ];
+    for (const [bytes, message] of notes) {
+      const file = new File([bytes], "과제.zip", { lastModified: 0 });
+      assert.deepEqual(await sourcesFromInput([file]), [
+        { kind: "files", items: [{ path: ["과제.zip"], blob: file, size: file.size, lastModified: 0 }] },
+        { kind: "error", name: "과제.zip", message }
+      ]);
+    }
   });
 });
