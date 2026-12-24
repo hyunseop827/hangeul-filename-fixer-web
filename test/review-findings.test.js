@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { deflateRawSync, crc32 as zlibCrc32 } from "node:zlib";
 import { inspectZip } from "../scripts/zip-inspect.mjs";
+import { captureDrop, combineSources } from "../src/app/collect.js";
 import { decodeCp949, encodeCp949, replaceNonCp949 } from "../src/lib/cp949.js";
 import { comparisonKey, makePlan, windowsFolderPathWarningLength, windowsPathWarningLength } from "../src/lib/plan.js";
 import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
@@ -511,5 +512,30 @@ describe("fourth review", () => {
       assert.equal(rows[0].originalName, "자료");
       assert.ok(!rows[0].reasons.some((reason) => reason.code === "jamo"));
     }
+  });
+});
+
+describe("fifth review", () => {
+  const many = 130_000;
+
+  test("a ZIP with 130,000 entries is taken like a small one, alone and next to other files", () => {
+    const ascii = { encoding: "ascii", repaired: null };
+    const entries = Array.from({ length: many }, (_, index) => ({ path: ["photos", `${index}.jpg`], pathInfo: [ascii, ascii], raw: { crc32: index } }));
+    const zip = { kind: "zip", name: "사진첩.zip", size: 1, lastModified: 0, items: entries };
+    assert.deepEqual(combineSources(/** @type {any[]} */ ([zip])), entries);
+
+    const memo = { path: ["메모.txt"], blob: new Blob(["x"]), size: 1, lastModified: 0 };
+    const inFolder = entries.map((entry) => ({ ...entry, path: ["사진첩", ...entry.path], pathInfo: [null, ...entry.pathInfo] }));
+    assert.deepEqual(combineSources(/** @type {any[]} */ ([{ kind: "files", items: [memo] }, zip])), [memo, ...inFolder]);
+  });
+
+  test("130,000 files dropped at once, which the browser lists only as files, are all taken", async () => {
+    const files = Array.from({ length: many }, (_, index) => new File([], `${index}.txt`, { lastModified: 0 }));
+    // A drop without `items`: captureDrop then goes by `files`.
+    const sources = await captureDrop(/** @type {any} */ ({ files }))();
+    assert.deepEqual(sources.map((source) => source.kind), ["files"]);
+    const [{ items }] = /** @type {any[]} */ (sources);
+    assert.deepEqual(items.map((item) => item.blob), files);
+    assert.deepEqual(items.at(-1), { path: [`${many - 1}.txt`], blob: files.at(-1), size: 0, lastModified: 0 });
   });
 });

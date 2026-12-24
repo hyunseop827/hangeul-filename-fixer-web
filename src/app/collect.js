@@ -38,7 +38,10 @@ export function captureDrop(dataTransfer) {
     }
   }
   if (folders.length === 0 && files.length === 0) {
-    files.push(...(dataTransfer.files ?? []));
+    // One at a time: a drop can hold more files than a single call takes as arguments.
+    for (const file of dataTransfer.files ?? []) {
+      files.push(file);
+    }
   }
 
   return async () => {
@@ -135,7 +138,10 @@ export function combineSources(sources) {
   for (const source of content) {
     if (source.kind === "zip") {
       const folder = content.length === 1 ? [] : [source.name.replace(zipName, "") || source.name];
-      items.push(...source.items.map((item) => ({ ...item, path: [...folder, ...item.path], pathInfo: item.pathInfo && [...folder.map(() => null), ...item.pathInfo] })));
+      // One at a time: a ZIP can hold more entries than a single call takes as arguments.
+      for (const item of source.items) {
+        items.push({ ...item, path: [...folder, ...item.path], pathInfo: item.pathInfo && [...folder.map(() => null), ...item.pathInfo] });
+      }
       continue;
     }
     for (const item of source.items) {
