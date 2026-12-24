@@ -17,7 +17,7 @@ import { fixFileName, splitFileName } from "./naming.js";
 export const windowsPathWarningLength = 160;
 export const windowsFolderPathWarningLength = 148;
 /** NTFS allows 255 UTF-16 units per name. */
-export const windowsNameLimit = 255;
+const windowsNameLimit = 255;
 
 /**
  * @typedef {object} InputItem
@@ -27,7 +27,8 @@ export const windowsNameLimit = 255;
  * @property {number} [size]
  * @property {Blob} [blob]                   a new file's data
  * @property {import("./zip-write.js").RawZipData} [raw]   an entry of a dropped ZIP
- * @property {import("./zip-names.js").SegmentInfo[]} [pathInfo]   for ZIP entries: how each segment of `path` was read
+ * @property {(import("./zip-names.js").SegmentInfo | null)[]} [pathInfo]   for ZIP entries: how each segment of `path` was
+ *   read; null for the folder named after the ZIP (see combineSources in collect.js)
  * @property {boolean} [isSymlink]
  * @property {"encrypted" | "corrupt" | null} [error]
  */

@@ -6,8 +6,9 @@
 // - no flag, valid CP949: CP949 (Windows Explorer, Bandizip, ALZip on Korean Windows).
 // - otherwise CP437, the ZIP default.
 //
-// Some CP949 names are valid UTF-8 as well ("캡처" reads as "ĸó"), so readZip decides those for the whole archive:
-// by the names that can only be one of the two, then by the system that made the entry (see `ambiguous`).
+// Some CP949 names are valid UTF-8 as well ("캡처" reads as "ĸó"), so readZip decides those together for all entries
+// made by one system: by its names that can only be one of the two, then by what it usually writes, then by the rest
+// of the archive (see voteOnAmbiguous in zip-read.js), and last by the look of the name (see looksLikeLatinWords).
 //
 // After that, a name that was already garbled once (UTF-8 read as CP949, or UTF-8 or CP949 read as CP437 or
 // Latin-1, then stored again) is put back when that gives Hangul.
@@ -98,7 +99,7 @@ function isAscii(text) {
 }
 
 /**
- * Which encodings an unflagged, non-ASCII name is valid in, for deciding a whole archive (readZip).
+ * Which encodings an unflagged, non-ASCII name is valid in, for deciding the names valid in both (readZip).
  * @param {Uint8Array} bytes @param {number} flags @param {Uint8Array} extra
  * @returns {{ utf8: boolean, cp949: boolean } | null} null when the name says its encoding or is ASCII
  */

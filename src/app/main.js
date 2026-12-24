@@ -204,7 +204,7 @@ function render() {
   ui.summary.textContent = parts.join(" · ");
   ui.download.disabled = plan.entries.length === 0;
 
-  renderRows(ui.rows, plan, { cp949: state.cp949, rawMode: state.rawMode, onRawDownload: (row) => void downloadOne(row) });
+  renderRows(ui.rows, plan, { rawMode: state.rawMode, onRawDownload: (row) => void downloadOne(row) });
 }
 
 async function downloadArchives() {

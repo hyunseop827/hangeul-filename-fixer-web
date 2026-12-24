@@ -1,4 +1,4 @@
-// Regression tests for what the first review (correctness, Windows, macOS) found. Each test names its finding.
+// Regression tests for what the reviews found (the first: correctness, Windows, macOS). Each test names its finding.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";

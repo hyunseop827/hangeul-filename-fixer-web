@@ -16,7 +16,7 @@ let requests;
 /** @type {string[]} */
 let errors;
 
-test.beforeEach(async ({ page, baseURL }) => {
+test.beforeEach(async ({ page }) => {
   requests = [];
   errors = [];
   page.on("request", (request) => requests.push({ url: request.url() }));
@@ -25,7 +25,6 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
-  expect(baseURL).toBeTruthy();
 });
 
 test.afterEach(async ({ baseURL }, testInfo) => {
@@ -245,7 +244,7 @@ test("files can be downloaded one by one, with a warning", async ({ page }) => {
   expect(readFileSync(await item.path(), "utf8")).toBe("hwp data");
 });
 
-test("a deflated entry of a dropped ZIP can be downloaded on its own", async ({ page, browserName }) => {
+test("a deflated entry of a dropped ZIP can be downloaded on its own", async ({ page }) => {
   const { deflateRawSync, crc32 } = await import("node:zlib");
   const text = "deflated ".repeat(100);
   const zip = buildRawZip([
@@ -255,7 +254,6 @@ test("a deflated entry of a dropped ZIP can be downloaded on its own", async ({ 
   await page.getByRole("button", { name: "파일 그대로 받기 (메일 첨부에는 비추천)" }).click();
   const [item] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "notes.txt 그대로 받기" }).click()]);
   expect(readFileSync(await item.path(), "utf8")).toBe(text);
-  expect(browserName).toBeTruthy();
 });
 
 test("clearing empties the table", async ({ page }) => {
@@ -269,9 +267,9 @@ test("clearing empties the table", async ({ page }) => {
  * Real folders dropped on the page, through Chromium's DevTools protocol (a script cannot make a DataTransfer with
  * folders in it). @param {import("@playwright/test").Page} page @param {string[]} paths
  */
-async function dropPaths(page, paths, selector = "#drop-zone") {
+async function dropPaths(page, paths) {
   const client = await page.context().newCDPSession(page);
-  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await page.locator(selector).boundingBox());
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await page.locator("#drop-zone").boundingBox());
   const point = { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 40) };
   const data = { items: [], files: paths, dragOperationsMask: 1 };
   for (const type of ["dragEnter", "dragOver", "drop"]) {

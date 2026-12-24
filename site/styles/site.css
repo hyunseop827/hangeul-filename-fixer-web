@@ -32,7 +32,6 @@
   --warn-text: #7a4a00;
   --muted-chip-bg: #f1f5f9;
   --muted-chip-text: #475569;
-  --ok-bg: #ecfdf5;
   --ok-text: #15803d;
   --shadow: 0 1px 2px rgb(17 24 39 / 0.04), 0 6px 20px rgb(17 24 39 / 0.06);
   --shadow-lift: 0 2px 4px rgb(17 24 39 / 0.05), 0 14px 32px rgb(17 24 39 / 0.1);
@@ -82,7 +81,6 @@
     --warn-text: #ffd584;
     --muted-chip-bg: #273449;
     --muted-chip-text: #cbd5e1;
-    --ok-bg: #0f3b2a;
     --ok-text: #4ade80;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px rgb(0 0 0 / 0.3);
     --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.35), 0 14px 32px rgb(0 0 0 / 0.4);
@@ -117,7 +115,6 @@
   --warn-text: #ffd584;
   --muted-chip-bg: #273449;
   --muted-chip-text: #cbd5e1;
-  --ok-bg: #0f3b2a;
   --ok-text: #4ade80;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px rgb(0 0 0 / 0.3);
   --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.35), 0 14px 32px rgb(0 0 0 / 0.4);
@@ -357,7 +354,6 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 14px;
   color: var(--text);
   font-weight: 700;
 }
@@ -421,8 +417,7 @@ a.button {
   box-shadow: 0 6px 16px rgb(79 70 229 / 0.25);
 }
 
-.button.primary:hover:not(:disabled),
-a.button.primary:hover {
+.button.primary:hover:not(:disabled) {
   background: var(--accent-fill-hover);
   color: var(--accent-text);
 }
@@ -503,10 +498,6 @@ a.button.primary:hover {
 .small {
   color: var(--text-muted);
   font-size: 14px;
-}
-
-.breadcrumb {
-  margin: 0 0 4px;
 }
 
 .breadcrumb a {

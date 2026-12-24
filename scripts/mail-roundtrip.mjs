@@ -41,7 +41,7 @@ const readScope = "https://www.googleapis.com/auth/gmail.readonly";
 const gmail = "https://gmail.googleapis.com";
 
 /** What each check means, for the /mail-test/ table. */
-export const checkLabels = {
+const checkLabels = {
   "one-attachment": "첨부 1개",
   "headers-once": "첨부 헤더가 한 번씩",
   "disposition-filename": "Content-Disposition의 파일 이름",
@@ -57,7 +57,7 @@ export const checkLabels = {
 // The ZIP
 
 /** Names as a Mac hands them over: decomposed Hangul, characters Windows forbids, a device name, a folder. */
-export function sampleItems() {
+function sampleItems() {
   const nfd = (text) => text.normalize("NFD");
   const time = Date.UTC(2026, 9, 1, 3, 0, 0);
   const file = (path, text) => ({ path: path.split("/"), blob: new Blob([text]), lastModified: time });
@@ -309,8 +309,8 @@ export function updateMailTest(outcome, files) {
   writeFileSync(files.page, page.replace(/"updated": "\d{4}-\d{2}-\d{2}"/, `"updated": "${outcome.date}"`));
 }
 
-/** Today in Korea, as YYYY-MM-DD. @param {Date} [now] */
-export function koreanDate(now = new Date()) {
+/** The date in Korea at that moment, as YYYY-MM-DD. @param {Date} now */
+export function koreanDate(now) {
   return now.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 }
 
