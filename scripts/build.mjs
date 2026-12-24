@@ -11,9 +11,10 @@
 //   name for menus), published and updated (YYYY-MM-DD), script (a module under src/), file (an output file name
 //   instead of /path/index.html, for 404.html), noindex.
 // - Articles get the article frame: ad slots above and below, the date, a box leading to the tool, other articles.
+//   A "page" gets the same column without those; the tool page is written whole.
 // - "<!-- mail-test-table -->" in a page is replaced by the table of site/data/mail-test.json,
-//   "<!-- article-list -->" by the articles as cards, "<!-- article-titles -->" by their titles only, and
-//   "<!-- contact-email -->" by a mail link to "email" in site/site.json (the header's 문의 links there too).
+//   "<!-- article-titles -->" by the articles' titles, and "<!-- contact-email -->" by a mail link to "email" in
+//   site/site.json (the header's 문의 links there too).
 // - Every page's header has the theme menu (자동, 라이트, 다크) of src/app/theme.js, a classic script in <head> that
 //   applies the stored choice before the page is drawn. Without JavaScript the menu would do nothing, so
 //   site/styles/noscript.css hides it.
@@ -137,22 +138,17 @@ function readPage(file) {
     segments.push(last);
   }
   const path = `/${segments.map((segment) => `${segment}/`).join("")}`;
-  let body = source.slice(match[0].length).trim();
-  if (body.includes("<!-- mail-test-table -->")) {
-    // A function, not a string: "$&" and the like in the table text must stay as they are.
-    const table = mailTestTable(JSON.parse(readFileSync(join(site, "data", "mail-test.json"), "utf8")));
-    body = body.replace("<!-- mail-test-table -->", () => table);
-  }
-  return { ...meta, path, body, source: file };
+  return { ...meta, path, body: source.slice(match[0].length).trim(), source: file };
 }
 
 /** @param {Page} page */
 function layout(page) {
   const fullTitle = page.path === "/" ? page.title : `${page.title} · ${config.name}`;
   const url = `${siteUrl}${page.path}`;
-  const content = (page.type === "article" ? articleFrame(page) : page.body)
-    .replace("<!-- article-list -->", () => articleList(page.path))
-    .replace("<!-- article-titles -->", () => articleTitles(page.path))
+  // Functions, not strings: "$&" and the like in a text must stay as they are.
+  const content = (page.type === "tool" ? page.body : page.type === "article" ? articleFrame(page) : pageFrame(page))
+    .replace("<!-- mail-test-table -->", () => mailTestTable(JSON.parse(readFileSync(join(site, "data", "mail-test.json"), "utf8"))))
+    .replace("<!-- article-titles -->", () => articleLinks(page.path))
     .replaceAll("<!-- contact-email -->", () => mailLink);
   const navLinks = [link("/mac-app/", byPath.get("/mac-app/")?.nav ?? "Mac 앱", page.path), `<a href="${mailto}">문의</a>`];
   const footerLinks = [...config.articles, ...config.footer].map((path) => `<li>${link(path, byPath.get(path)?.nav ?? path, page.path)}</li>`);
@@ -201,22 +197,16 @@ ${content}
 `;
 }
 
-/** Links to the articles, each with its description; the current page is left out. @param {string} current */
-function articleList(current) {
+/**
+ * Links to the articles, the current page left out: their titles only, or as cards with their descriptions.
+ * @param {string} current @param {{ cards?: boolean }} [options]
+ */
+function articleLinks(current, { cards = false } = {}) {
   const items = config.articles
     .filter((path) => path !== current)
     .map((path) => byPath.get(path))
-    .map((other) => `<li><a href="${other.path}">${escapeHtml(other.title)}</a><span>${escapeHtml(other.description)}</span></li>`);
-  return `<ul class="article-list">\n${items.join("\n")}\n</ul>`;
-}
-
-/** The articles' titles only, as a short list; the current page is left out. @param {string} current */
-function articleTitles(current) {
-  const items = config.articles
-    .filter((path) => path !== current)
-    .map((path) => byPath.get(path))
-    .map((other) => `<li><a href="${other.path}">${escapeHtml(other.title)}</a></li>`);
-  return `<ul class="title-list">\n${items.join("\n")}\n</ul>`;
+    .map((other) => `<li><a href="${other.path}">${escapeHtml(other.title)}</a>${cards ? `<span>${escapeHtml(other.description)}</span>` : ""}</li>`);
+  return `<ul class="${cards ? "article-list" : "title-list"}">\n${items.join("\n")}\n</ul>`;
 }
 
 /** @param {Page} page */
@@ -234,9 +224,14 @@ ${page.updated ? `<p class="updated">마지막으로 고친 날: <time datetime=
 </article>
 <nav class="more-articles" aria-labelledby="more-articles-title">
 <h2 id="more-articles-title">다른 도움말</h2>
-<!-- article-list -->
+${articleLinks(page.path, { cards: true })}
 </nav>
 </main>`;
+}
+
+/** The articles' column with nothing but the page's own text. @param {Page} page */
+function pageFrame(page) {
+  return `<main id="main" class="article-page">\n<article class="article">\n${page.body}\n</article>\n</main>`;
 }
 
 /** @param {Page} page @param {string} url */
