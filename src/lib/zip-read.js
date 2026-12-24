@@ -1,17 +1,12 @@
 // Lists the entries of a dropped ZIP without decompressing anything: the central directory and each local header are
 // read with Blob.slice, so even a large archive costs only a few small reads per entry. The compressed data is later
 // copied as it is into the new archive (see zip-write.js).
+import { extraFields, max16, max32, windowsHosts } from "./zip-format.js";
 import { decodeEntryPath, possibleEncodings } from "./zip-names.js";
 
-const max16 = 0xffff;
-const max32 = 0xffffffff;
-
 /**
- * "Version made by" hosts that are DOS or Windows: their names may use a backslash as a separator, and a code page.
- * NTFS is 10 in PKWARE's list and 11 in Info-ZIP's and 7-Zip's (where 10 is TOPS-20), so both count.
+ * "Version made by" hosts that are Unix or macOS: a backslash is an ordinary character of a name, and names are UTF-8.
  */
-export const windowsHosts = new Set([0, 6, 10, 11, 14]);
-/** Unix and macOS, where a backslash is an ordinary character of a name and names are UTF-8. */
 const unixHosts = new Set([3, 19]);
 
 export class ZipReadError extends Error {
@@ -30,7 +25,6 @@ export class ZipReadError extends Error {
  * @property {number} size                   uncompressed size
  * @property {number | undefined} lastModified
  * @property {import("./zip-write.js").RawZipData} raw
- * @property {import("./zip-names.js").DecodedName} decodedName
  * @property {import("./zip-names.js").SegmentInfo[]} pathInfo   how each segment of `path` was read
  * @property {"encrypted" | "corrupt" | null} error   files only; a folder has no data to lose
  */
@@ -44,34 +38,14 @@ export async function readZip(archive) {
   const central = await bytesAt(archive, centralOffset, centralSize);
   const records = parseCentralDirectory(central, entryCount);
 
-  // Unflagged names that are valid UTF-8 and valid CP949 are read the way the other entries from the same system are:
-  // one name that can only be CP949 (or only UTF-8) settles it for that system. (An archive made on Windows and
-  // added to on a Mac has two.) Failing that, the system itself decides.
-  /** @type {Map<number, { cp949: number, utf8: number }>} */
-  const votes = new Map();
-  for (const record of records) {
-    const possible = possibleEncodings(record.nameBytes, record.flags, record.centralExtra);
-    if (!possible || possible.cp949 === possible.utf8) {
-      continue;
-    }
-    const host = record.versionMadeBy >> 8;
-    const vote = votes.get(host) ?? { cp949: 0, utf8: 0 };
-    vote[possible.cp949 ? "cp949" : "utf8"] += 1;
-    votes.set(host, vote);
-  }
-  // For an entry from a system that has neither a vote of its own nor a usual encoding.
-  const archiveVote = [...votes.values()].reduce((sum, vote) => ({ cp949: sum.cp949 + vote.cp949, utf8: sum.utf8 + vote.utf8 }), { cp949: 0, utf8: 0 });
-  /** @param {{ cp949: number, utf8: number } | undefined} vote @returns {"cp949" | "utf8" | null} */
-  const decide = (vote) => (vote && vote.cp949 > 0 && vote.utf8 === 0 ? "cp949" : vote && vote.utf8 > 0 && vote.cp949 === 0 ? "utf8" : null);
+  const encodingFor = voteOnAmbiguous(records);
 
   /** @type {ZipItem[]} */
   const items = [];
   for (const record of records) {
     const host = record.versionMadeBy >> 8;
-    const hostDefault = windowsHosts.has(host) ? "cp949" : unixHosts.has(host) ? "utf8" : null;
-    const ambiguous = decide(votes.get(host)) ?? hostDefault ?? decide(archiveVote) ?? "guess";
-    const { decodedName, path, pathInfo, endsWithSeparator } = decodeEntryPath(record.nameBytes, record.flags, record.centralExtra, {
-      ambiguous,
+    const { path, pathInfo, endsWithSeparator } = decodeEntryPath(record.nameBytes, record.flags, record.centralExtra, {
+      ambiguous: encodingFor(host),
       backslashSeparates: windowsHosts.has(host)
     });
     const unixMode = unixHosts.has(host) ? record.externalAttributes >>> 16 : 0;
@@ -124,12 +98,44 @@ export async function readZip(archive) {
       size: record.uncompressedSize,
       lastModified: entryTime(raw),
       raw,
-      decodedName,
       error
     });
   }
 
   return items;
+}
+
+/**
+ * How to read the unflagged names that are valid UTF-8 and valid CP949: the way the other entries from the same
+ * system are. (An archive made on Windows and added to on a Mac has two.) Names that can only be CP949, or only UTF-8,
+ * settle it for their system; without any, or with both kinds, what that system usually writes does.
+ * @param {ReturnType<typeof parseCentralDirectory>} records
+ * @returns {(host: number) => import("./zip-names.js").Ambiguous}
+ */
+function voteOnAmbiguous(records) {
+  /** @type {Map<number, { cp949: number, utf8: number }>} */
+  const votes = new Map();
+  // For an entry from a system that has neither a vote of its own nor a usual encoding.
+  const archiveVote = { cp949: 0, utf8: 0 };
+  for (const record of records) {
+    const possible = possibleEncodings(record.nameBytes, record.flags, record.centralExtra);
+    if (!possible || possible.cp949 === possible.utf8) {
+      continue;
+    }
+    const encoding = possible.cp949 ? "cp949" : "utf8";
+    const host = record.versionMadeBy >> 8;
+    const vote = votes.get(host) ?? { cp949: 0, utf8: 0 };
+    votes.set(host, vote);
+    vote[encoding] += 1;
+    archiveVote[encoding] += 1;
+  }
+
+  /** @param {{ cp949: number, utf8: number } | undefined} vote @returns {"cp949" | "utf8" | null} */
+  const decide = (vote) => (vote && vote.cp949 > 0 && vote.utf8 === 0 ? "cp949" : vote && vote.utf8 > 0 && vote.cp949 === 0 ? "utf8" : null);
+  return (host) => {
+    const hostDefault = windowsHosts.has(host) ? "cp949" : unixHosts.has(host) ? "utf8" : null;
+    return decide(votes.get(host)) ?? hostDefault ?? decide(archiveVote) ?? "guess";
+  };
 }
 
 /** @param {Uint8Array} central @param {number} entryCount */
@@ -205,15 +211,15 @@ async function readEnd(archive) {
   // The longest comment, plus room for the ZIP64 locator in front of the end record.
   const tailStart = Math.max(0, archive.size - (22 + max16 + 20));
   const tail = await bytesAt(archive, tailStart, archive.size - tailStart);
-  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  const tailView = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
 
   // The end record is the last one whose comment reaches the end of the file; failing that, the last one at all.
   let endPosition = -1;
   for (let position = tail.length - 22; position >= 0; position -= 1) {
-    if (view.getUint32(position, true) !== 0x06054b50) {
+    if (tailView.getUint32(position, true) !== 0x06054b50) {
       continue;
     }
-    if (position + 22 + view.getUint16(position + 20, true) === tail.length) {
+    if (position + 22 + tailView.getUint16(position + 20, true) === tail.length) {
       endPosition = position;
       break;
     }
@@ -225,65 +231,70 @@ async function readEnd(archive) {
     throw new ZipReadError("not-zip", "No end of central directory record");
   }
 
-  let disk = view.getUint16(endPosition + 4, true);
-  let centralDisk = view.getUint16(endPosition + 6, true);
-  let entryCount = view.getUint16(endPosition + 10, true);
-  let centralSize = view.getUint32(endPosition + 12, true);
-  let centralOffset = view.getUint32(endPosition + 16, true);
-  let centralEnd = tailStart + endPosition;
-
-  const locatorPosition = endPosition - 20;
-  if (locatorPosition >= 0 && view.getUint32(locatorPosition, true) === 0x07064b50) {
-    // The record normally sits right before its locator; with data in front of the archive, its offset is off by
-    // the same amount as every other offset.
-    let recordOffset = readUint64(view, locatorPosition + 8);
-    let record = await bytesAt(archive, recordOffset, 56);
-    if (!hasSignature(record, 0x06064b50)) {
-      // With data in front of the archive the offset is off. The record is usually right before the locator; with
-      // extensible data it is found by its signature and a size that runs up to the locator.
-      recordOffset = tailStart + locatorPosition - 56;
-      record = recordOffset >= 0 ? await bytesAt(archive, recordOffset, 56) : new Uint8Array(0);
-    }
-    if (!hasSignature(record, 0x06064b50)) {
-      for (let position = locatorPosition - 56; position >= 0; position -= 1) {
-        const size = view.getUint32(position + 4, true) + view.getUint32(position + 8, true) * 0x100000000;
-        if (view.getUint32(position, true) === 0x06064b50 && position + 12 + size === locatorPosition) {
-          recordOffset = tailStart + position;
-          record = await bytesAt(archive, recordOffset, 56);
-          break;
-        }
-      }
-    }
-    if (record.length < 56 || !hasSignature(record, 0x06064b50)) {
-      throw new ZipReadError("corrupt", "The ZIP64 end record is missing");
-    }
-    const recordView = new DataView(record.buffer, record.byteOffset, record.byteLength);
-    disk = recordView.getUint32(16, true);
-    centralDisk = recordView.getUint32(20, true);
-    entryCount = readUint64(recordView, 32);
-    centralSize = readUint64(recordView, 40);
-    centralOffset = readUint64(recordView, 48);
-    centralEnd = recordOffset;
-  }
-
-  if (disk !== 0 || centralDisk !== 0) {
+  const end = (await readZip64End(archive, tailView, tailStart, endPosition - 20)) ?? {
+    disk: tailView.getUint16(endPosition + 4, true),
+    centralDisk: tailView.getUint16(endPosition + 6, true),
+    entryCount: tailView.getUint16(endPosition + 10, true),
+    centralSize: tailView.getUint32(endPosition + 12, true),
+    centralOffset: tailView.getUint32(endPosition + 16, true),
+    centralEnd: tailStart + endPosition
+  };
+  if (end.disk !== 0 || end.centralDisk !== 0) {
     throw new ZipReadError("multi-disk", "Split archives are not supported");
   }
 
+  const { entryCount, centralSize, centralOffset, centralEnd } = end;
   // Data prepended to the archive (a self-extractor, for one) moves every offset by the same amount.
-  let shift = 0;
-  if (centralOffset + centralSize !== centralEnd && centralEnd - centralSize >= 0) {
-    const expected = centralEnd - centralSize;
-    if (hasSignature(await bytesAt(archive, expected, 4), 0x02014b50)) {
-      shift = expected - centralOffset;
-      centralOffset = expected;
-    }
-  }
-  if (centralOffset + centralSize > archive.size) {
+  const expected = centralEnd - centralSize;
+  const isShifted = expected !== centralOffset && expected >= 0 && hasSignature(await bytesAt(archive, expected, 4), 0x02014b50);
+  const start = isShifted ? expected : centralOffset;
+  if (start + centralSize > archive.size) {
     throw new ZipReadError("corrupt", "The central directory lies outside the file");
   }
 
-  return { entryCount, centralOffset, centralSize, shift };
+  return { entryCount, centralOffset: start, centralSize, shift: start - centralOffset };
+}
+
+/**
+ * The ZIP64 end record, when its locator is at `locatorPosition` of the archive's tail; null when there is none.
+ * @param {Blob} archive @param {DataView} tailView @param {number} tailStart @param {number} locatorPosition
+ */
+async function readZip64End(archive, tailView, tailStart, locatorPosition) {
+  if (locatorPosition < 0 || tailView.getUint32(locatorPosition, true) !== 0x07064b50) {
+    return null;
+  }
+
+  let recordOffset = readUint64(tailView, locatorPosition + 8);
+  let record = await bytesAt(archive, recordOffset, 56);
+  if (!hasSignature(record, 0x06064b50)) {
+    // With data in front of the archive the offset is off. The record is usually right before the locator; with
+    // extensible data it is found by its signature and a size that runs up to the locator.
+    recordOffset = tailStart + locatorPosition - 56;
+    record = recordOffset >= 0 ? await bytesAt(archive, recordOffset, 56) : new Uint8Array(0);
+  }
+  if (!hasSignature(record, 0x06064b50)) {
+    for (let position = locatorPosition - 56; position >= 0; position -= 1) {
+      const size = tailView.getUint32(position + 4, true) + tailView.getUint32(position + 8, true) * 0x100000000;
+      if (tailView.getUint32(position, true) === 0x06064b50 && position + 12 + size === locatorPosition) {
+        recordOffset = tailStart + position;
+        record = await bytesAt(archive, recordOffset, 56);
+        break;
+      }
+    }
+  }
+  if (record.length < 56 || !hasSignature(record, 0x06064b50)) {
+    throw new ZipReadError("corrupt", "The ZIP64 end record is missing");
+  }
+
+  const view = new DataView(record.buffer, record.byteOffset, record.byteLength);
+  return {
+    disk: view.getUint32(16, true),
+    centralDisk: view.getUint32(20, true),
+    entryCount: readUint64(view, 32),
+    centralSize: readUint64(view, 40),
+    centralOffset: readUint64(view, 48),
+    centralEnd: recordOffset
+  };
 }
 
 /** @param {Blob} archive @param {number} offset */
@@ -339,19 +350,8 @@ function entryTime(raw) {
 
 /** @param {Uint8Array} extra @param {number} wanted */
 function findExtraField(extra, wanted) {
-  const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
-  for (let position = 0; position + 4 <= extra.length; ) {
-    const id = view.getUint16(position, true);
-    const size = view.getUint16(position + 2, true);
-    if (position + 4 + size > extra.length) {
-      return null;
-    }
-    if (id === wanted) {
-      return extra.subarray(position + 4, position + 4 + size);
-    }
-    position += 4 + size;
-  }
-  return null;
+  const [first] = extraFields(extra, (id) => id === wanted);
+  return first?.data ?? null;
 }
 
 /** @param {Uint8Array} bytes @param {number} signature */

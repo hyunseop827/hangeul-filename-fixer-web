@@ -3,7 +3,7 @@ import { jamoSegments } from "../lib/naming.js";
 import { exclusionHelp, exclusionLabel, formatSize, reasonHelp, reasonLabel, warningHelp, warningLabel } from "./labels.js";
 
 /** Beyond this many rows the table stops; the ZIP still has everything. */
-export const shownRowLimit = 2000;
+const shownRowLimit = 2000;
 
 /**
  * @param {string} tag @param {Record<string, string>} [attributes] @param {Array<Node | string>} [children]
@@ -25,12 +25,12 @@ export function element(tag, attributes = {}, children = []) {
 /**
  * @param {HTMLTableSectionElement} body
  * @param {import("../lib/plan.js").Plan} plan
- * @param {{ cp949: boolean, rawMode: boolean, onRawDownload: (row: import("../lib/plan.js").PlanRow) => void }} options
+ * @param {{ rawMode: boolean, onRawDownload: (row: import("../lib/plan.js").PlanRow) => void }} options
  */
-export function renderRows(body, plan, { cp949, rawMode, onRawDownload }) {
+export function renderRows(body, plan, options) {
   const fragment = document.createDocumentFragment();
   for (const row of plan.rows.slice(0, shownRowLimit)) {
-    fragment.append(renderRow(row, { cp949, rawMode, onRawDownload }));
+    fragment.append(renderRow(row, options));
   }
   if (plan.rows.length > shownRowLimit) {
     const rest = plan.rows.length - shownRowLimit;
@@ -43,9 +43,9 @@ export function renderRows(body, plan, { cp949, rawMode, onRawDownload }) {
 
 /**
  * @param {import("../lib/plan.js").PlanRow} row
- * @param {{ cp949: boolean, rawMode: boolean, onRawDownload: (row: import("../lib/plan.js").PlanRow) => void }} options
+ * @param {{ rawMode: boolean, onRawDownload: (row: import("../lib/plan.js").PlanRow) => void }} options
  */
-function renderRow(row, { cp949, rawMode, onRawDownload }) {
+function renderRow(row, { rawMode, onRawDownload }) {
   const changed = row.reasons.length > 0;
   const classes = ["row", row.isDirectory ? "is-folder" : "is-file", row.excluded ? "is-excluded" : changed ? "is-changed" : "is-unchanged"];
   const tr = element("tr", { class: classes.join(" ") });
@@ -65,7 +65,7 @@ function renderRow(row, { cp949, rawMode, onRawDownload }) {
     fixedCell.append(element("span", { class: "muted" }, ["ZIP에 넣지 않음"]));
   } else {
     fixedCell.append(element("span", { class: "name", title: row.fixedPath ?? "" }, [row.fixedName]));
-    if (cp949 && row.cp949Path !== null) {
+    if (row.cp949Path !== null) {
       const cp949Name = row.cp949Path.split("/").at(-1) ?? "";
       if (cp949Name !== row.fixedName) {
         fixedCell.append(element("span", { class: "cp949-name" }, [`CP949: ${cp949Name}`]));
@@ -95,9 +95,6 @@ function renderRow(row, { cp949, rawMode, onRawDownload }) {
     chips.append(chip(reasonLabel(reason), reasonHelp(reason), "reason"));
   }
   for (const warning of row.warnings) {
-    if (!cp949 && (warning.code === "cp949-replaced" || warning.code === "cp949-collision")) {
-      continue;
-    }
     chips.append(chip(warningLabel(warning), warningHelp(warning), "warning"));
   }
   reasons.append(chips);

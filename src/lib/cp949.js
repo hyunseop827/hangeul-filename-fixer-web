@@ -1,6 +1,6 @@
 // Code page 949 (Unified Hangul Code), the encoding legacy Korean Windows reads ZIP names in when the UTF-8 flag is
 // off. Browsers can decode it (TextDecoder "euc-kr") but not encode it, and Node's ICU decoder is a different table,
-// so both directions use the table in cp949-table.js. Loaded only when the CP949 option is used.
+// so both directions use the table in cp949-table.js. Loaded only when a ZIP is read or the CP949 option is used.
 //
 // Bytes 0x00–0x7F are ASCII. Two-byte codes have a lead byte 0x81–0xFE and a trail byte 0x41–0xFE; their "pointer"
 // is (lead − 0x81) × 190 + (trail − 0x41), as in the WHATWG euc-kr index.
@@ -95,12 +95,11 @@ export function encodeCp949(text) {
 }
 
 /**
- * Replaces each character without a CP949 code.
+ * Replaces each character without a CP949 code with "_".
  * @param {string} text
- * @param {string} [replacement]
  * @returns {{ text: string, replaced: string[] }} `replaced` lists the characters that were replaced, in order
  */
-export function replaceNonCp949(text, replacement = "_") {
+export function replaceNonCp949(text) {
   /** @type {string[]} */
   const replaced = [];
   let result = "";
@@ -109,7 +108,7 @@ export function replaceNonCp949(text, replacement = "_") {
     if (isCp949Encodable(/** @type {number} */ (character.codePointAt(0)))) {
       result += character;
     } else {
-      result += replacement;
+      result += "_";
       replaced.push(character);
     }
   }

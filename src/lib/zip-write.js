@@ -7,14 +7,12 @@
 // times and attributes; only the name is new.
 //
 // Names: "utf8" writes UTF-8 with general purpose bit 11 on every entry; "cp949" writes CP949 bytes with bit 11 off,
-// for legacy Windows that ignores the flag. The CP949 archive also says it was made on MS-DOS: 7-Zip reads an
+// for legacy Windows that ignores the flag. Its entries also say they were made on MS-DOS: 7-Zip reads an
 // unflagged name from a Unix-made entry as UTF-8 and only uses the Windows code page for DOS and NTFS ones. ZIP64
 // records are added only when a size, an offset or the entry count needs them (or always, with zip64: "always").
 import { blobCrc32 } from "./crc32.js";
+import { extraFields, max16, max32, utf8Flag, windowsHosts } from "./zip-format.js";
 
-const utf8Flag = 1 << 11;
-const max16 = 0xffff;
-const max32 = 0xffffffff;
 const versionMadeByUnix = (3 << 8) | 20;
 const versionMadeByDos = (0 << 8) | 20;
 const fileMode = 0o100644;
@@ -22,10 +20,8 @@ const directoryMode = 0o040755;
 const dosReadOnlyAttribute = 0x01;
 const dosDirectoryAttribute = 0x10;
 const dosArchiveAttribute = 0x20;
-/** "Version made by" hosts whose external attributes are DOS attributes (11 is NTFS for Info-ZIP and 7-Zip). */
-const dosHosts = new Set([0, 6, 10, 11, 14]);
 
-/** Extra fields that describe the old name or the old layout, and so are not copied. */
+/** The ZIP64 sizes, the Unicode name and the Unicode comment: they describe the old header, and so are not copied. */
 const staleExtraFields = new Set([0x0001, 0x7075, 0x6375]);
 
 /**
@@ -118,69 +114,98 @@ export async function createZip(entries, { encoding = "utf8", zip64 = "auto", si
 
     const needsZip64 =
       zip64 === "always" || fields.compressedSize >= max32 || fields.uncompressedSize >= max32 || offset >= max32;
-    const versionNeeded = needsZip64 ? Math.max(45, fields.versionNeeded) : fields.versionNeeded;
-    const flags = (fields.flags & ~utf8Flag) | (encoding === "utf8" ? utf8Flag : 0);
-
-    const localExtra = needsZip64
-      ? concat([zip64Extra([fields.uncompressedSize, fields.compressedSize]), fields.localExtra])
-      : fields.localExtra;
-    const local = new Uint8Array(30 + nameBytes.length + localExtra.length);
-    const localView = new DataView(local.buffer);
-    localView.setUint32(0, 0x04034b50, true);
-    localView.setUint16(4, versionNeeded, true);
-    localView.setUint16(6, flags, true);
-    localView.setUint16(8, fields.method, true);
-    localView.setUint16(10, fields.dosTime, true);
-    localView.setUint16(12, fields.dosDate, true);
-    localView.setUint32(14, fields.crc32, true);
-    localView.setUint32(18, needsZip64 ? max32 : fields.compressedSize, true);
-    localView.setUint32(22, needsZip64 ? max32 : fields.uncompressedSize, true);
-    localView.setUint16(26, nameBytes.length, true);
-    localView.setUint16(28, checkedLength(localExtra.length, entry.name), true);
-    local.set(nameBytes, 30);
-    local.set(localExtra, 30 + nameBytes.length);
-
-    const centralExtra = needsZip64
-      ? concat([zip64Extra([fields.uncompressedSize, fields.compressedSize, offset]), fields.centralExtra])
-      : fields.centralExtra;
-    const central = new Uint8Array(46 + nameBytes.length + centralExtra.length);
-    const centralView = new DataView(central.buffer);
-    centralView.setUint32(0, 0x02014b50, true);
-    centralView.setUint16(4, fields.versionMadeBy, true);
-    centralView.setUint16(6, versionNeeded, true);
-    centralView.setUint16(8, flags, true);
-    centralView.setUint16(10, fields.method, true);
-    centralView.setUint16(12, fields.dosTime, true);
-    centralView.setUint16(14, fields.dosDate, true);
-    centralView.setUint32(16, fields.crc32, true);
-    centralView.setUint32(20, needsZip64 ? max32 : fields.compressedSize, true);
-    centralView.setUint32(24, needsZip64 ? max32 : fields.uncompressedSize, true);
-    centralView.setUint16(28, nameBytes.length, true);
-    centralView.setUint16(30, checkedLength(centralExtra.length, entry.name), true);
-    centralView.setUint16(32, 0, true); // comment length
-    centralView.setUint16(34, 0, true); // disk number
-    centralView.setUint16(36, fields.internalAttributes, true);
-    centralView.setUint32(38, fields.externalAttributes, true);
-    centralView.setUint32(42, needsZip64 ? max32 : offset, true);
-    central.set(nameBytes, 46);
-    central.set(centralExtra, 46 + nameBytes.length);
-
+    const values = {
+      name: entry.name,
+      nameBytes,
+      fields,
+      needsZip64,
+      versionNeeded: needsZip64 ? Math.max(45, fields.versionNeeded) : fields.versionNeeded,
+      flags: (fields.flags & ~utf8Flag) | (encoding === "utf8" ? utf8Flag : 0)
+    };
+    const local = localHeader(values);
     parts.push(local);
     if (fields.data) {
       parts.push(fields.data);
     }
-    centralRecords.push(central);
+    centralRecords.push(centralRecord(values, offset));
     offset += local.length + fields.compressedSize;
   }
 
-  const centralOffset = offset;
   const centralSize = centralRecords.reduce((sum, record) => sum + record.length, 0);
-  const count = entries.length;
-  const needsZip64End = zip64 === "always" || count > max16 || centralSize >= max32 || centralOffset >= max32;
+  const end = endRecords(entries.length, offset, centralSize, zip64 === "always");
+  return new Blob([...parts, ...centralRecords, ...end], { type: "application/zip" });
+}
 
+/**
+ * @typedef {object} HeaderValues  What an entry's local header and central record are written from.
+ * @property {string} name
+ * @property {Uint8Array} nameBytes
+ * @property {ReturnType<typeof rawFields>} fields
+ * @property {boolean} needsZip64      the sizes and the offset go into a ZIP64 extra field
+ * @property {number} versionNeeded
+ * @property {number} flags
+ */
+
+/** The header in front of an entry's data. @param {HeaderValues} values */
+function localHeader({ name, nameBytes, fields, needsZip64, versionNeeded, flags }) {
+  const extra = needsZip64 ? concat([zip64Extra([fields.uncompressedSize, fields.compressedSize]), fields.localExtra]) : fields.localExtra;
+  const header = new Uint8Array(30 + nameBytes.length + extra.length);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, 0x04034b50, true);
+  view.setUint16(4, versionNeeded, true);
+  view.setUint16(6, flags, true);
+  view.setUint16(8, fields.method, true);
+  view.setUint16(10, fields.dosTime, true);
+  view.setUint16(12, fields.dosDate, true);
+  view.setUint32(14, fields.crc32, true);
+  view.setUint32(18, needsZip64 ? max32 : fields.compressedSize, true);
+  view.setUint32(22, needsZip64 ? max32 : fields.uncompressedSize, true);
+  view.setUint16(26, nameBytes.length, true);
+  view.setUint16(28, checkedLength(extra.length, name), true);
+  header.set(nameBytes, 30);
+  header.set(extra, 30 + nameBytes.length);
+  return header;
+}
+
+/** The entry's record in the central directory. @param {HeaderValues} values @param {number} offset of its local header */
+function centralRecord({ name, nameBytes, fields, needsZip64, versionNeeded, flags }, offset) {
+  const extra = needsZip64
+    ? concat([zip64Extra([fields.uncompressedSize, fields.compressedSize, offset]), fields.centralExtra])
+    : fields.centralExtra;
+  const record = new Uint8Array(46 + nameBytes.length + extra.length);
+  const view = new DataView(record.buffer);
+  view.setUint32(0, 0x02014b50, true);
+  view.setUint16(4, fields.versionMadeBy, true);
+  view.setUint16(6, versionNeeded, true);
+  view.setUint16(8, flags, true);
+  view.setUint16(10, fields.method, true);
+  view.setUint16(12, fields.dosTime, true);
+  view.setUint16(14, fields.dosDate, true);
+  view.setUint32(16, fields.crc32, true);
+  view.setUint32(20, needsZip64 ? max32 : fields.compressedSize, true);
+  view.setUint32(24, needsZip64 ? max32 : fields.uncompressedSize, true);
+  view.setUint16(28, nameBytes.length, true);
+  view.setUint16(30, checkedLength(extra.length, name), true);
+  view.setUint16(32, 0, true); // comment length
+  view.setUint16(34, 0, true); // disk number
+  view.setUint16(36, fields.internalAttributes, true);
+  view.setUint32(38, fields.externalAttributes, true);
+  view.setUint32(42, needsZip64 ? max32 : offset, true);
+  record.set(nameBytes, 46);
+  record.set(extra, 46 + nameBytes.length);
+  return record;
+}
+
+/**
+ * The end of the archive: the end of central directory record, after a ZIP64 one and its locator when needed.
+ * @param {number} count @param {number} centralOffset @param {number} centralSize @param {boolean} alwaysZip64
+ * @returns {Uint8Array[]}
+ */
+function endRecords(count, centralOffset, centralSize, alwaysZip64) {
+  const needsZip64 = alwaysZip64 || count > max16 || centralSize >= max32 || centralOffset >= max32;
   /** @type {Uint8Array[]} */
-  const end = [];
-  if (needsZip64End) {
+  const records = [];
+  if (needsZip64) {
     const record = new Uint8Array(56 + 20);
     const view = new DataView(record.buffer);
     view.setUint32(0, 0x06064b50, true);
@@ -198,7 +223,7 @@ export async function createZip(entries, { encoding = "utf8", zip64 = "auto", si
     view.setUint32(60, 0, true);
     setUint64(view, 64, centralOffset + centralSize);
     view.setUint32(72, 1, true);
-    end.push(record);
+    records.push(record);
   }
 
   const record = new Uint8Array(22);
@@ -206,14 +231,13 @@ export async function createZip(entries, { encoding = "utf8", zip64 = "auto", si
   view.setUint32(0, 0x06054b50, true);
   view.setUint16(4, 0, true);
   view.setUint16(6, 0, true);
-  view.setUint16(8, needsZip64End ? max16 : count, true);
-  view.setUint16(10, needsZip64End ? max16 : count, true);
-  view.setUint32(12, needsZip64End ? max32 : centralSize, true);
-  view.setUint32(16, needsZip64End ? max32 : centralOffset, true);
+  view.setUint16(8, needsZip64 ? max16 : count, true);
+  view.setUint16(10, needsZip64 ? max16 : count, true);
+  view.setUint32(12, needsZip64 ? max32 : centralSize, true);
+  view.setUint32(16, needsZip64 ? max32 : centralOffset, true);
   view.setUint16(20, 0, true);
-  end.push(record);
-
-  return new Blob([...parts, ...centralRecords, ...end], { type: "application/zip" });
+  records.push(record);
+  return records;
 }
 
 /**
@@ -310,7 +334,7 @@ function rawFields(raw, isDirectory) {
 function dosMadeBy(versionMadeBy, externalAttributes, isDirectory) {
   const host = versionMadeBy >> 8;
   let attributes;
-  if (dosHosts.has(host)) {
+  if (windowsHosts.has(host)) {
     attributes = externalAttributes & 0xff;
   } else if (isDirectory) {
     attributes = dosDirectoryAttribute;
@@ -365,28 +389,12 @@ function extendedTimestamp(milliseconds) {
 }
 
 /**
- * Copies the well-formed extra fields of a source entry, without the ones that describe its old name or layout.
+ * Copies the well-formed extra fields of a source entry, without the stale ones.
  * @param {Uint8Array} extra
  */
 function keepExtraFields(extra) {
-  const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
-  /** @type {Uint8Array[]} */
-  const kept = [];
-
-  for (let position = 0; position + 4 <= extra.length; ) {
-    const id = view.getUint16(position, true);
-    const size = view.getUint16(position + 2, true);
-    const next = position + 4 + size;
-    if (next > extra.length) {
-      break;
-    }
-    if (!staleExtraFields.has(id)) {
-      kept.push(extra.subarray(position, next));
-    }
-    position = next;
-  }
-
-  return concat(kept);
+  const kept = extraFields(extra, (id) => !staleExtraFields.has(id));
+  return concat(Array.from(kept, ({ bytes }) => bytes));
 }
 
 /** @param {number[]} values */

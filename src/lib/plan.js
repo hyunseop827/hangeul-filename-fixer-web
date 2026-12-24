@@ -17,7 +17,7 @@ import { fixFileName, splitFileName } from "./naming.js";
 export const windowsPathWarningLength = 160;
 export const windowsFolderPathWarningLength = 148;
 /** NTFS allows 255 UTF-16 units per name. */
-export const windowsNameLimit = 255;
+const windowsNameLimit = 255;
 
 /**
  * @typedef {object} InputItem
@@ -27,8 +27,8 @@ export const windowsNameLimit = 255;
  * @property {number} [size]
  * @property {Blob} [blob]                   a new file's data
  * @property {import("./zip-write.js").RawZipData} [raw]   an entry of a dropped ZIP
- * @property {import("./zip-names.js").DecodedName} [decodedName]
- * @property {import("./zip-names.js").SegmentInfo[]} [pathInfo]   for ZIP entries: how each segment of `path` was read
+ * @property {(import("./zip-names.js").SegmentInfo | null)[]} [pathInfo]   for ZIP entries: how each segment of `path` was
+ *   read; null for the folder named after the ZIP (see combineSources in collect.js)
  * @property {boolean} [isSymlink]
  * @property {"encrypted" | "corrupt" | null} [error]
  */
@@ -61,16 +61,13 @@ export const windowsNameLimit = 255;
  * @property {string} originalPath
  * @property {string} originalName
  * @property {boolean} isDirectory
- * @property {boolean} implicit           a folder only implied by the paths of its contents
  * @property {string | null} fixedPath    null when the row is excluded
  * @property {string | null} fixedName
  * @property {string | null} cp949Path    only with the CP949 option
- * @property {RowReason[]} reasons        why the row's own name changed; empty when it did not
+ * @property {RowReason[]} reasons        why the row's own name (or only its encoding) changed; empty when it did not
  * @property {RowWarning[]} warnings
  * @property {Exclusion | null} excluded
- * @property {import("./zip-names.js").DecodedName | null} decodedName
  * @property {number | undefined} size
- * @property {number | undefined} lastModified
  * @property {number} depth
  * @property {import("./zip-write.js").ZipEntry | null} entry   what goes into the UTF-8 archive for this row
  */
@@ -86,9 +83,8 @@ export const windowsNameLimit = 255;
  * @typedef {object} Node
  * @property {string} originalName
  * @property {boolean} isDirectory
- * @property {boolean} implicit
+ * @property {boolean} implicit          a folder only implied by the paths of its contents
  * @property {InputItem | null} item
- * @property {InputItem | null} impliedBy  for an implicit folder, the first item inside it
  * @property {import("./zip-names.js").SegmentInfo | null} nameInfo  how this name was read from a ZIP
  * @property {Node[]} children
  * @property {Map<string, Node>} folders   child folders by their name in NFC, to merge repeated paths
@@ -114,12 +110,12 @@ export function makePlan(items, { cp949 = false, replaceNonCp949, now = Date.now
     }
     let parent = root;
     item.path.slice(0, -1).forEach((segment, index) => {
-      parent = folderNode(parent, segment, item, item.pathInfo?.[index] ?? null);
+      parent = folderNode(parent, segment, item.pathInfo?.[index] ?? null);
     });
     const name = /** @type {string} */ (item.path.at(-1));
     const nameInfo = item.pathInfo?.at(-1) ?? null;
     if (item.isDirectory) {
-      const folder = folderNode(parent, name, item, nameInfo);
+      const folder = folderNode(parent, name, nameInfo);
       // The folder's own entry decides how its name is shown, whatever paths named it first.
       folder.originalName = name;
       folder.implicit = false;
@@ -146,35 +142,18 @@ export function makePlan(items, { cp949 = false, replaceNonCp949, now = Date.now
  */
 function visitFolder(folder, at, plan, replaceNonCp949, now) {
   const exclusions = exclusionsOf(folder);
-  const kept = folder.children.filter((_child, index) => !exclusions[index]);
+  const namings = nameChildren(folder.children.filter((_child, index) => !exclusions[index]), replaceNonCp949);
 
-  // A name with half a surrogate pair (possible on NTFS) could not be written as UTF-8; it gets U+FFFD first.
-  const fixed = kept.map((child) => fixFileName(toWellFormed(child.originalName)));
-  const names = uniqueNames(
-    kept.map((child, index) => ({ name: fixed[index].name, isDirectory: child.isDirectory, unchanged: fixed[index].name === child.originalName }))
-  );
-  const cp949Replaced = replaceNonCp949 ? names.map((name) => replaceNonCp949(name.name)) : null;
-  const cp949Names = cp949Replaced
-    ? uniqueNames(
-        kept.map((child, index) => ({ name: cp949Replaced[index].text, isDirectory: child.isDirectory, unchanged: cp949Replaced[index].replaced.length === 0 }))
-      )
-    : null;
-
-  let keptIndex = 0;
-  folder.children.forEach((child, childIndex) => {
-    const exclusion = exclusions[childIndex];
+  folder.children.forEach((child, index) => {
+    const exclusion = exclusions[index];
     if (exclusion) {
       plan.rows.push(excludedRow(child, exclusion, at));
       return;
     }
 
-    const index = keptIndex;
-    keptIndex += 1;
-    const name = names[index];
-    const originalPath = joinPath(at.originalPath, child.originalName);
-    const fixedPath = joinPath(at.fixedPath, name.name);
-    const cp949Name = cp949Names?.[index];
-    const cp949Path = cp949Name ? joinPath(at.cp949Path, cp949Name.name) : null;
+    const naming = /** @type {Naming} */ (namings.get(child));
+    const fixedPath = joinPath(at.fixedPath, naming.name);
+    const cp949Path = naming.cp949 ? joinPath(at.cp949Path, naming.cp949.name) : null;
     const suffix = child.isDirectory ? "/" : "";
     // A ZIP header holds at most 65,535 bytes of name; no file system makes such a path, a crafted ZIP can. (After
     // its replacements every character of the CP949 path has a code: one byte for ASCII, two otherwise.)
@@ -183,77 +162,113 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
       plan.rows.push(excludedRow(child, { code: "too-long", hidden: countDescendants(child) }, at));
       return;
     }
-    const decodedName = (child.item ?? child.impliedBy)?.decodedName ?? null;
-
-    /** @type {RowReason[]} */
-    const reasons = [...fixed[index].reasons];
-    if (toWellFormed(child.originalName) !== child.originalName) {
-      reasons.push({ code: "invalid-unicode" });
-    }
-    // A name from a ZIP that was CP949, or UTF-8 without the flag, is written as flagged UTF-8 even when it reads the
-    // same: the bytes, and what an old Windows shows, change.
-    if (child.nameInfo?.repaired) {
-      reasons.push({ code: "repaired", how: child.nameInfo.repaired });
-    }
-    if (child.nameInfo && changesEncoding(child.nameInfo)) {
-      reasons.push({ code: "encoding", from: child.nameInfo.encoding });
-    }
-    if (name.number > 1) {
-      reasons.push({ code: "collision", number: name.number });
-    }
-
-    /** @type {RowWarning[]} */
-    const warnings = [];
-    if (name.name.length > windowsNameLimit) {
-      warnings.push({ code: "name-long", length: name.name.length });
-    }
-    if (fixedPath.length > (child.isDirectory ? windowsFolderPathWarningLength : windowsPathWarningLength)) {
-      warnings.push({ code: "path-long", length: fixedPath.length });
-    }
-    const replaced = cp949Replaced?.[index].replaced ?? [];
-    if (replaced.length > 0) {
-      warnings.push({ code: "cp949-replaced", characters: replaced });
-    }
-    if (cp949Name && cp949Name.number > 1) {
-      warnings.push({ code: "cp949-collision", number: cp949Name.number });
-    }
-
-    const lastModified = child.item?.lastModified ?? (child.isDirectory ? latestTime(child) : undefined) ?? now;
-    plan.rows.push({
-      originalPath,
-      originalName: child.originalName,
-      isDirectory: child.isDirectory,
-      implicit: child.implicit,
-      fixedPath,
-      fixedName: name.name,
-      cp949Path,
-      reasons,
-      warnings,
-      excluded: null,
-      decodedName,
-      size: child.isDirectory ? undefined : child.item?.size ?? child.item?.blob?.size,
-      lastModified,
-      depth: at.depth,
-      entry: null
-    });
 
     /** @type {import("./zip-write.js").ZipEntry} */
-    const entry = { name: fixedPath + suffix, lastModified };
+    const entry = { name: fixedPath + suffix, lastModified: timeOf(child) ?? now };
     if (child.item?.raw) {
       entry.raw = child.item.raw;
     } else if (!child.isDirectory) {
       entry.blob = child.item?.blob;
     }
-    /** @type {PlanRow} */ (plan.rows.at(-1)).entry = entry;
     plan.entries.push(entry);
     if (plan.cp949Entries && cp949Path !== null) {
       plan.cp949Entries.push({ ...entry, name: cp949Path + suffix });
     }
 
+    /** @type {PlanRow} */
+    const row = {
+      ...sourceOf(child, at),
+      fixedPath,
+      fixedName: naming.name,
+      cp949Path,
+      reasons: reasonsFor(child, naming),
+      warnings: warningsFor(child, naming, fixedPath),
+      excluded: null,
+      entry
+    };
+    plan.rows.push(row);
+
     if (child.isDirectory) {
-      visitFolder(child, { originalPath, fixedPath, cp949Path: cp949Path ?? "", depth: at.depth + 1 }, plan, replaceNonCp949, now);
+      visitFolder(child, { originalPath: row.originalPath, fixedPath, cp949Path: cp949Path ?? "", depth: at.depth + 1 }, plan, replaceNonCp949, now);
     }
   });
+}
+
+/**
+ * @typedef {object} Naming  The names one item gets in its folder.
+ * @property {string} name
+ * @property {number} number     from 2 when the name got a number
+ * @property {import("./naming.js").NameReason[]} reasons
+ * @property {{ name: string, number: number, replaced: string[] } | null} cp949   only with the CP949 option
+ */
+
+/**
+ * @param {Node[]} children the items of one folder that go into the archive
+ * @param {((text: string) => { text: string, replaced: string[] }) | undefined} replaceNonCp949
+ * @returns {Map<Node, Naming>}
+ */
+function nameChildren(children, replaceNonCp949) {
+  // A name with half a surrogate pair (possible on NTFS) could not be written as UTF-8; it gets U+FFFD first.
+  const fixed = children.map((child) => fixFileName(toWellFormed(child.originalName)));
+  const names = uniqueNames(
+    children.map((child, index) => ({ name: fixed[index].name, isDirectory: child.isDirectory, unchanged: fixed[index].name === child.originalName }))
+  );
+  const replacements = replaceNonCp949 ? names.map(({ name }) => replaceNonCp949(name)) : null;
+  const cp949Names =
+    replacements &&
+    uniqueNames(
+      children.map((child, index) => ({ name: replacements[index].text, isDirectory: child.isDirectory, unchanged: replacements[index].replaced.length === 0 }))
+    );
+  return new Map(
+    children.map((child, index) => [
+      child,
+      {
+        ...names[index],
+        reasons: fixed[index].reasons,
+        cp949: replacements && cp949Names && { ...cp949Names[index], replaced: replacements[index].replaced }
+      }
+    ])
+  );
+}
+
+/** Why the item's own name changed. @param {Node} node @param {Naming} naming */
+function reasonsFor(node, naming) {
+  /** @type {RowReason[]} */
+  const reasons = [...naming.reasons];
+  if (toWellFormed(node.originalName) !== node.originalName) {
+    reasons.push({ code: "invalid-unicode" });
+  }
+  if (node.nameInfo?.repaired) {
+    reasons.push({ code: "repaired", how: node.nameInfo.repaired });
+  }
+  // A name from a ZIP that was CP949, or UTF-8 without the flag, is written as flagged UTF-8 even when it reads the
+  // same: the bytes, and what an old Windows shows, change.
+  if (node.nameInfo && changesEncoding(node.nameInfo)) {
+    reasons.push({ code: "encoding", from: node.nameInfo.encoding });
+  }
+  if (naming.number > 1) {
+    reasons.push({ code: "collision", number: naming.number });
+  }
+  return reasons;
+}
+
+/** @param {Node} node @param {Naming} naming @param {string} fixedPath */
+function warningsFor(node, { name, cp949 }, fixedPath) {
+  /** @type {RowWarning[]} */
+  const warnings = [];
+  if (name.length > windowsNameLimit) {
+    warnings.push({ code: "name-long", length: name.length });
+  }
+  if (fixedPath.length > (node.isDirectory ? windowsFolderPathWarningLength : windowsPathWarningLength)) {
+    warnings.push({ code: "path-long", length: fixedPath.length });
+  }
+  if (cp949 && cp949.replaced.length > 0) {
+    warnings.push({ code: "cp949-replaced", characters: cp949.replaced });
+  }
+  if (cp949 && cp949.number > 1) {
+    warnings.push({ code: "cp949-collision", number: cp949.number });
+  }
+  return warnings;
 }
 
 /**
@@ -381,27 +396,36 @@ function exclusionsOf(folder) {
  */
 function excludedRow(node, exclusion, at) {
   return {
-    originalPath: joinPath(at.originalPath, node.originalName),
-    originalName: node.originalName,
-    isDirectory: node.isDirectory,
-    implicit: node.implicit,
+    ...sourceOf(node, at),
     fixedPath: null,
     fixedName: null,
     cp949Path: null,
     reasons: [],
     warnings: [],
     excluded: exclusion,
-    decodedName: (node.item ?? node.impliedBy)?.decodedName ?? null,
-    size: node.isDirectory ? undefined : node.item?.size ?? node.item?.blob?.size,
-    lastModified: node.item?.lastModified,
-    depth: at.depth,
     entry: null
+  };
+}
+
+/** The part of a row that says what was put in, whatever becomes of it. @param {Node} node @param {Location} at */
+function sourceOf(node, at) {
+  return {
+    originalPath: joinPath(at.originalPath, node.originalName),
+    originalName: node.originalName,
+    isDirectory: node.isDirectory,
+    size: node.isDirectory ? undefined : node.item?.size ?? node.item?.blob?.size,
+    depth: at.depth
   };
 }
 
 /** @param {Node} node */
 function countDescendants(node) {
   return node.children.reduce((sum, child) => sum + 1 + countDescendants(child), 0);
+}
+
+/** The item's own time; for a folder without one, the newest inside it. @param {Node} node @returns {number | undefined} */
+function timeOf(node) {
+  return node.item?.lastModified ?? (node.isDirectory ? latestTime(node) : undefined);
 }
 
 /** The newest time among what goes into the archive. @param {Node} node @returns {number | undefined} */
@@ -412,7 +436,7 @@ function latestTime(node) {
     if (exclusions[index]) {
       return;
     }
-    const time = child.item?.lastModified ?? (child.isDirectory ? latestTime(child) : undefined);
+    const time = timeOf(child);
     if (time !== undefined && (latest === undefined || time > latest)) {
       latest = time;
     }
@@ -427,21 +451,20 @@ function toWellFormed(text) {
 
 /** @param {string} name @param {boolean} isDirectory @param {boolean} implicit @param {InputItem | null} item @returns {Node} */
 function makeNode(name, isDirectory, implicit, item) {
-  return { originalName: name, isDirectory, implicit, item, impliedBy: null, nameInfo: null, children: [], folders: new Map() };
+  return { originalName: name, isDirectory, implicit, item, nameInfo: null, children: [], folders: new Map() };
 }
 
 /**
  * The folder `name` in `parent` (in either normalization), made when it is first named. Several ZIP entries can name one folder, read in
  * different encodings; a reading that changes the name's bytes is kept over one that does not, whatever the order.
- * @param {Node} parent @param {string} name @param {InputItem} item the item whose path names this folder
- * @param {import("./zip-names.js").SegmentInfo | null} nameInfo how that item's path spelled the name
+ * @param {Node} parent @param {string} name
+ * @param {import("./zip-names.js").SegmentInfo | null} nameInfo how the item whose path names this folder spelled it
  */
-function folderNode(parent, name, item, nameInfo) {
+function folderNode(parent, name, nameInfo) {
   const key = name.normalize("NFC");
   let folder = parent.folders.get(key);
   if (!folder) {
     folder = makeNode(name, true, true, null);
-    folder.impliedBy = item;
     parent.folders.set(key, folder);
     parent.children.push(folder);
   } else if (folder.implicit && name === key) {
@@ -449,7 +472,7 @@ function folderNode(parent, name, item, nameInfo) {
     // not depend on the order of the entries.
     folder.originalName = name;
   }
-  if (nameInfo && (!folder.nameInfo || (!changesName(folder.nameInfo) && changesName(nameInfo)))) {
+  if (nameInfo && (!folder.nameInfo || (!changesBytes(folder.nameInfo) && changesBytes(nameInfo)))) {
     folder.nameInfo = nameInfo;
   }
   return folder;
@@ -461,7 +484,7 @@ function changesEncoding(info) {
 }
 
 /** @param {import("./zip-names.js").SegmentInfo} info */
-function changesName(info) {
+function changesBytes(info) {
   return info.repaired !== null || changesEncoding(info);
 }
 

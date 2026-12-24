@@ -16,6 +16,7 @@ src/lib/        규칙과 ZIP (브라우저와 Node 공용, 의존성 없음)
   naming.js       파일명 규칙 (Naming.swift와 같은 결과) + 표에 쓸 변경 이유
   plan.js         폴더 트리, 충돌 번호, 제외, 경고, CP949 이름
   zip-write.js    ZIP 쓰기 (UTF-8 / CP949, ZIP64, 원본 항목 복사)
+  zip-format.js   ZIP 쓰기와 읽기가 같이 쓰는 상수와 추가 필드 해석
   zip-read.js     드롭한 ZIP 읽기 (Blob.slice, 압축 해제 없음)
   zip-names.js    ZIP 이름 인코딩 판별과 깨진 이름 복원
   cp949.js        CP949 인코딩·디코딩 (표는 cp949-table.js, 필요할 때만 불러옴)

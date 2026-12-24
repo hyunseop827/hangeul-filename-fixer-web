@@ -1,9 +1,6 @@
 // Outside tools the tests cross-check against: Python's zipfile and codecs, Info-ZIP unzip, libarchive's bsdtar and
 // macOS ditto. A test that needs a missing tool is skipped, not failed.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 /** @param {string} command */
 export function hasCommand(command) {
@@ -23,17 +20,4 @@ export function python(script, input = null) {
     maxBuffer: 64 * 1024 * 1024
   });
   return JSON.parse(output);
-}
-
-/**
- * A temporary folder that is removed after `use` returns.
- * @template T @param {(folder: string) => T | Promise<T>} use
- */
-export async function withTemporaryFolder(use) {
-  const folder = mkdtempSync(join(tmpdir(), "hff-test-"));
-  try {
-    return await use(folder);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
 }

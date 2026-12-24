@@ -53,8 +53,6 @@ describe("makePlan", () => {
       ["과제/", "과제/1주차/", "과제/1주차/보고서.hwp", "과제/1주차/_CON.txt", "과제/요약", "과제/빈 폴더/"]
     );
     assert.deepEqual(plan.rows.map((row) => row.depth), [0, 1, 2, 2, 1, 1]);
-    assert.ok(plan.rows[0].implicit, "a folder only implied by its contents");
-    assert.ok(!plan.rows[5].implicit);
     assert.deepEqual(plan.rows[0].reasons, [{ code: "jamo", count: 2 }]);
     assert.equal(plan.rows[2].originalPath, `${decomposed("과제")}/${decomposed("1주차")}/보고서.hwp`);
   });
@@ -112,9 +110,8 @@ describe("makePlan", () => {
 
   test("times: a file keeps its own, a folder without one takes its newest content's", () => {
     const plan = makePlan([file("a/x.txt", { lastModified: 1000 }), file("a/b/y.txt", { lastModified: 5000 }), folder("c")], { now: 9999 });
-    const times = Object.fromEntries(plan.rows.map((row) => [row.fixedPath, row.lastModified]));
-    assert.deepEqual(times, { a: 5000, "a/x.txt": 1000, "a/b": 5000, "a/b/y.txt": 5000, c: 9999 });
-    assert.deepEqual(plan.entries.map((entry) => entry.lastModified), [5000, 1000, 5000, 5000, 9999]);
+    const times = Object.fromEntries(plan.entries.map((entry) => [entry.name, entry.lastModified]));
+    assert.deepEqual(times, { "a/": 5000, "a/x.txt": 1000, "a/b/": 5000, "a/b/y.txt": 5000, "c/": 9999 });
   });
 
   test("entries carry the file's data, or the raw ZIP entry", () => {

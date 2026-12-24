@@ -6,13 +6,15 @@
 // - no flag, valid CP949: CP949 (Windows Explorer, Bandizip, ALZip on Korean Windows).
 // - otherwise CP437, the ZIP default.
 //
-// Some CP949 names are valid UTF-8 as well ("캡처" reads as "ĸó"), so readZip decides those for the whole archive:
-// by the names that can only be one of the two, then by the system that made the entry (see `ambiguous`).
+// Some CP949 names are valid UTF-8 as well ("캡처" reads as "ĸó"), so readZip decides those together for all entries
+// made by one system: by its names that can only be one of the two, then by what it usually writes, then by the rest
+// of the archive (see voteOnAmbiguous in zip-read.js), and last by the look of the name (see looksLikeLatinWords).
 //
 // After that, a name that was already garbled once (UTF-8 read as CP949, or UTF-8 or CP949 read as CP437 or
 // Latin-1, then stored again) is put back when that gives Hangul.
 import { decodeCp949, encodeCp949 } from "./cp949.js";
 import { crc32 } from "./crc32.js";
+import { extraFields, utf8Flag } from "./zip-format.js";
 
 /** Code page 437, bytes 0x80–0xFF. */
 const cp437High =
@@ -25,22 +27,8 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 /**
  * @typedef {"utf8-flag" | "unicode-path" | "ascii" | "utf8" | "cp949" | "cp437"} NameEncoding
  * @typedef {"cp949-utf8" | "cp437-utf8" | "latin1-utf8" | "cp437-cp949" | "latin1-cp949"} Repair
- * @typedef {{ name: string, encoding: NameEncoding, repaired: Repair | null }} DecodedName
  * @typedef {"utf8" | "cp949" | "guess"} Ambiguous  what an unflagged name that is valid in both encodings is read as
  */
-
-/**
- * @param {Uint8Array} bytes  the name as stored in the central directory
- * @param {number} flags      general purpose bit flag
- * @param {Uint8Array} extra  central directory extra fields
- * @param {{ ambiguous?: Ambiguous }} [options]
- * @returns {DecodedName}
- */
-export function decodeEntryName(bytes, flags, extra, { ambiguous = "guess" } = {}) {
-  const { name, encoding } = decodeBytes(bytes, flags, extra, ambiguous);
-  const [repaired] = repairSegments([name]);
-  return { name: repaired.name, encoding, repaired: repaired.how };
-}
 
 /**
  * @typedef {{ encoding: NameEncoding, repaired: Repair | null }} SegmentInfo
@@ -49,10 +37,12 @@ export function decodeEntryName(bytes, flags, extra, { ambiguous = "guess" } = {
 
 /**
  * Decodes an entry name into path segments and repairs them (see repairSegments).
- * @param {Uint8Array} bytes @param {number} flags @param {Uint8Array} extra
+ * @param {Uint8Array} bytes  the name as stored in the central directory
+ * @param {number} flags      general purpose bit flag
+ * @param {Uint8Array} extra  central directory extra fields
  * @param {{ ambiguous?: Ambiguous, backslashSeparates?: boolean }} [options]
  *   backslashSeparates: archives made on Windows may use "\" between folders; elsewhere it is part of a name
- * @returns {{ decodedName: DecodedName, path: string[], pathInfo: SegmentInfo[], endsWithSeparator: boolean }}
+ * @returns {{ path: string[], pathInfo: SegmentInfo[], endsWithSeparator: boolean }}
  */
 export function decodeEntryPath(bytes, flags, extra, { ambiguous = "guess", backslashSeparates = false } = {}) {
   const { name, encoding } = decodeBytes(bytes, flags, extra, ambiguous);
@@ -63,21 +53,13 @@ export function decodeEntryPath(bytes, flags, extra, { ambiguous = "guess", back
   const path = [];
   /** @type {SegmentInfo[]} */
   const pathInfo = [];
-  /** @type {Repair | null} */
-  let firstRepair = null;
   const segments = name.split(separator).filter((segment) => segment !== "" && segment !== "." && segment !== "..");
   repairSegments(segments).forEach((repaired, index) => {
     path.push(repaired.name);
     pathInfo.push({ encoding: isAscii(segments[index]) ? "ascii" : encoding, repaired: repaired.how });
-    firstRepair ??= repaired.how;
   });
 
-  return {
-    decodedName: { name: path.join("/") + (endsWithSeparator ? "/" : ""), encoding, repaired: firstRepair },
-    path,
-    pathInfo,
-    endsWithSeparator
-  };
+  return { path, pathInfo, endsWithSeparator };
 }
 
 /**
@@ -117,13 +99,13 @@ function isAscii(text) {
 }
 
 /**
- * Which encodings an unflagged, non-ASCII name is valid in, for deciding a whole archive (readZip).
+ * Which encodings an unflagged, non-ASCII name is valid in, for deciding the names valid in both (readZip).
  * @param {Uint8Array} bytes @param {number} flags @param {Uint8Array} extra
  * @returns {{ utf8: boolean, cp949: boolean } | null} null when the name says its encoding or is ASCII
  */
 export function possibleEncodings(bytes, flags, extra) {
   const asUtf8 = tryUtf8(bytes);
-  if ((flags & (1 << 11) && asUtf8 !== null) || readUnicodePath(bytes, extra) !== null || bytes.every((byte) => byte < 0x80)) {
+  if ((flags & utf8Flag && asUtf8 !== null) || readUnicodePath(bytes, extra) !== null || bytes.every((byte) => byte < 0x80)) {
     return null;
   }
   return { utf8: asUtf8 !== null, cp949: decodeCp949(bytes) !== null };
@@ -136,7 +118,7 @@ export function possibleEncodings(bytes, flags, extra) {
 function decodeBytes(bytes, flags, extra, ambiguous) {
   const asUtf8 = tryUtf8(bytes);
 
-  if (flags & (1 << 11) && asUtf8 !== null) {
+  if (flags & utf8Flag && asUtf8 !== null) {
     return { name: asUtf8, encoding: "utf8-flag" };
   }
 
@@ -183,7 +165,7 @@ function looksLikeLatinWords(text) {
  * @returns {{ name: string, how: Repair } | null}
  */
 export function repairGarbledName(name) {
-  if ([...name].every((character) => character.charCodeAt(0) < 0x80)) {
+  if (isAscii(name)) {
     return null;
   }
 
@@ -266,17 +248,10 @@ function tryUtf8(bytes) {
  * @param {Uint8Array} nameBytes @param {Uint8Array} extra
  */
 function readUnicodePath(nameBytes, extra) {
-  const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
-  for (let position = 0; position + 4 <= extra.length; ) {
-    const id = view.getUint16(position, true);
-    const size = view.getUint16(position + 2, true);
-    if (position + 4 + size > extra.length) {
-      return null;
+  for (const { data } of extraFields(extra, (id) => id === 0x7075)) {
+    if (data.length >= 5 && data[0] === 1 && new DataView(data.buffer, data.byteOffset).getUint32(1, true) === crc32(nameBytes)) {
+      return tryUtf8(data.subarray(5));
     }
-    if (id === 0x7075 && size >= 5 && view.getUint8(position + 4) === 1 && view.getUint32(position + 5, true) === crc32(nameBytes)) {
-      return tryUtf8(extra.subarray(position + 9, position + 4 + size));
-    }
-    position += 4 + size;
   }
   return null;
 }
