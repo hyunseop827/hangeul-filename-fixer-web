@@ -51,9 +51,7 @@ export function captureDrop(dataTransfer) {
     }
     const sources = await sourcesFrom(files, items);
     if (skipped.length > 0) {
-      const shown = skipped.slice(0, 5).join(", ");
-      const more = skipped.length > 5 ? ` 외 ${skipped.length - 5}개` : "";
-      sources.push({ kind: "error", name: "읽지 못한 항목", message: `${shown}${more} (권한이 없거나 잠겨 있어 빼고 넣었습니다)` });
+      sources.push({ kind: "error", name: "읽지 못한 항목", message: `${firstNames(skipped)} (권한이 없거나 잠겨 있어 빼고 넣었습니다)` });
     }
     return sources;
   };
@@ -88,8 +86,7 @@ async function sourcesFrom(topFiles, items) {
   topFiles = topFiles.filter((file) => !unreadable.has(file));
   if (unreadable.size > 0) {
     const names = [...unreadable].map((file) => file.webkitRelativePath || file.name);
-    const more = names.length > 5 ? ` 외 ${names.length - 5}개` : "";
-    sources.push({ kind: "error", name: "읽지 못한 파일", message: `${names.slice(0, 5).join(", ")}${more} (읽을 권한이 없어 빼고 넣었습니다)` });
+    sources.push({ kind: "error", name: "읽지 못한 파일", message: `${firstNames(names)} (읽을 권한이 없어 빼고 넣었습니다)` });
   }
 
   for (const file of topFiles) {
@@ -226,6 +223,12 @@ async function walkDirectory(directory, items, skipped) {
 /** @param {FileSystemFileEntry} entry @returns {Promise<File>} */
 function fileOf(entry) {
   return new Promise((resolve, reject) => entry.file(resolve, reject));
+}
+
+/** "가, 나, 다, 라, 마 외 3개": the first five names, and how many more there are. @param {string[]} names */
+function firstNames(names) {
+  const more = names.length > 5 ? ` 외 ${names.length - 5}개` : "";
+  return names.slice(0, 5).join(", ") + more;
 }
 
 /** @param {unknown} error */
