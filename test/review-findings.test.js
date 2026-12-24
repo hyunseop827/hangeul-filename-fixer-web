@@ -8,7 +8,7 @@ import { deflateRawSync, crc32 as zlibCrc32 } from "node:zlib";
 import { inspectZip } from "../scripts/zip-inspect.mjs";
 import { decodeCp949, encodeCp949, replaceNonCp949 } from "../src/lib/cp949.js";
 import { comparisonKey, makePlan, windowsFolderPathWarningLength, windowsPathWarningLength } from "../src/lib/plan.js";
-import { decodeCp437, decodeEntryName, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
+import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
 import { readZip } from "../src/lib/zip-read.js";
 import { createZip } from "../src/lib/zip-write.js";
 import { buildRawZip } from "./rawzip.js";
@@ -53,8 +53,8 @@ describe("CP949 names that are also valid UTF-8 (correctness 1 and 6)", () => {
   });
 
   test("without any clue, a letter in a word reads as UTF-8 and a lone run as CP949", () => {
-    assert.equal(decodeEntryName(utf8("café.txt"), 0, new Uint8Array(0)).name, "café.txt");
-    assert.equal(decodeEntryName(cp949("캡처.PNG"), 0, new Uint8Array(0)).name, "캡처.PNG");
+    assert.equal(decodeEntryPath(utf8("café.txt"), 0, new Uint8Array(0)).path[0], "café.txt");
+    assert.equal(decodeEntryPath(cp949("캡처.PNG"), 0, new Uint8Array(0)).path[0], "캡처.PNG");
   });
 });
 
@@ -62,7 +62,7 @@ describe("garbled names (correctness 4)", () => {
   test("accented Latin names declared as UTF-8 are not turned into Hangul", () => {
     for (const name of ["INFORMAÇÃO.pdf", "AÇÕES.xlsx", "ÄÖ.txt", "Ångström.pdf", "ÉCOLE.doc", "Ça va.txt"]) {
       assert.equal(repairGarbledName(name), null, name);
-      assert.equal(decodeEntryName(utf8(name), 0x800, new Uint8Array(0)).name, name, name);
+      assert.equal(decodeEntryPath(utf8(name), 0x800, new Uint8Array(0)).path[0], name, name);
     }
   });
 
@@ -202,7 +202,7 @@ describe("the planner (correctness 8, 9, 10; macOS 2, 4, 5; Windows 2, 5)", () =
 
   test("a folder's time ignores files that are left out", () => {
     const plan = makePlan([file("a/x.txt", { lastModified: 1000 }), file("a/.DS_Store", { lastModified: 9000 }), file("a/__MACOSX/._x", { lastModified: 99999 })]);
-    assert.equal(plan.rows[0].lastModified, 1000);
+    assert.equal(plan.entries[0].lastModified, 1000);
   });
 
   test("NTFS's simple case mapping: ᾳ and ᾼ are one name", () => {
@@ -392,15 +392,13 @@ describe("third review: repairs on whole paths, unknown systems, ZIP64 fallbacks
   const paths = words.flatMap((folder) => words.map((word) => `${folder}/${word}.hwp`));
   const repairedShare = (garble) => {
     const garbled = paths.map((path) => [path, garble(path)]).filter(([, text]) => text !== null);
-    const ok = garbled.filter(([path, text]) => decodeEntryName(utf8(text), 0x800, new Uint8Array(0)).name === path).length;
+    const ok = garbled.filter(([path, text]) => decodeEntryPath(utf8(text), 0x800, new Uint8Array(0)).path.join("/") === path).length;
     return { ok, total: garbled.length };
   };
 
   test("a path garbled as a whole is repaired as a whole", () => {
     // Both segments of 과제/캡처.png read as CP437 used to be repaired; per segment, 캡처 alone could not show it.
-    assert.equal(decodeEntryName(utf8(decodeCp437(cp949("과제/캡처.png"))), 0x800, new Uint8Array(0)).name, "과제/캡처.png");
-    const asCp949 = /** @type {string} */ (decodeCp949(utf8("과제/café.jpg")));
-    assert.equal(decodeEntryName(utf8(asCp949), 0x800, new Uint8Array(0)).name, "과제/café.jpg");
+    assert.deepEqual(decodeEntryPath(utf8(decodeCp437(cp949("과제/캡처.png"))), 0x800, new Uint8Array(0)).path, ["과제", "캡처.png"]);
   });
 
   test("repair rates over 400 everyday paths", () => {
@@ -483,6 +481,10 @@ describe("fourth review", () => {
     const plan = makePlan(await readZip(new Blob([archive])));
     assert.deepEqual(plan.entries.map((entry) => entry.name), ["책/", "책/과제.hwp"]);
     assert.deepEqual(plan.rows.map((row) => row.reasons.map((reason) => reason.code)), [["encoding"], ["repaired", "encoding"]]);
+
+    // What that costs: "caf챕.jpg" (café.jpg, garbled with its folder) looks like a correct Korean name too, and stays.
+    const bothGarbled = /** @type {string} */ (decodeCp949(utf8("과제/café.jpg")));
+    assert.deepEqual(decodeEntryPath(utf8(bothGarbled), 0x800, new Uint8Array(0)).path, ["과제", "caf챕.jpg"]);
   });
 
   test("a CP949 path too long for a ZIP header is left out of both archives", async () => {

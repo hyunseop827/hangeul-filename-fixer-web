@@ -25,22 +25,8 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 /**
  * @typedef {"utf8-flag" | "unicode-path" | "ascii" | "utf8" | "cp949" | "cp437"} NameEncoding
  * @typedef {"cp949-utf8" | "cp437-utf8" | "latin1-utf8" | "cp437-cp949" | "latin1-cp949"} Repair
- * @typedef {{ name: string, encoding: NameEncoding, repaired: Repair | null }} DecodedName
  * @typedef {"utf8" | "cp949" | "guess"} Ambiguous  what an unflagged name that is valid in both encodings is read as
  */
-
-/**
- * @param {Uint8Array} bytes  the name as stored in the central directory
- * @param {number} flags      general purpose bit flag
- * @param {Uint8Array} extra  central directory extra fields
- * @param {{ ambiguous?: Ambiguous }} [options]
- * @returns {DecodedName}
- */
-export function decodeEntryName(bytes, flags, extra, { ambiguous = "guess" } = {}) {
-  const { name, encoding } = decodeBytes(bytes, flags, extra, ambiguous);
-  const [repaired] = repairSegments([name]);
-  return { name: repaired.name, encoding, repaired: repaired.how };
-}
 
 /**
  * @typedef {{ encoding: NameEncoding, repaired: Repair | null }} SegmentInfo
@@ -49,10 +35,12 @@ export function decodeEntryName(bytes, flags, extra, { ambiguous = "guess" } = {
 
 /**
  * Decodes an entry name into path segments and repairs them (see repairSegments).
- * @param {Uint8Array} bytes @param {number} flags @param {Uint8Array} extra
+ * @param {Uint8Array} bytes  the name as stored in the central directory
+ * @param {number} flags      general purpose bit flag
+ * @param {Uint8Array} extra  central directory extra fields
  * @param {{ ambiguous?: Ambiguous, backslashSeparates?: boolean }} [options]
  *   backslashSeparates: archives made on Windows may use "\" between folders; elsewhere it is part of a name
- * @returns {{ decodedName: DecodedName, path: string[], pathInfo: SegmentInfo[], endsWithSeparator: boolean }}
+ * @returns {{ path: string[], pathInfo: SegmentInfo[], endsWithSeparator: boolean }}
  */
 export function decodeEntryPath(bytes, flags, extra, { ambiguous = "guess", backslashSeparates = false } = {}) {
   const { name, encoding } = decodeBytes(bytes, flags, extra, ambiguous);
@@ -63,21 +51,13 @@ export function decodeEntryPath(bytes, flags, extra, { ambiguous = "guess", back
   const path = [];
   /** @type {SegmentInfo[]} */
   const pathInfo = [];
-  /** @type {Repair | null} */
-  let firstRepair = null;
   const segments = name.split(separator).filter((segment) => segment !== "" && segment !== "." && segment !== "..");
   repairSegments(segments).forEach((repaired, index) => {
     path.push(repaired.name);
     pathInfo.push({ encoding: isAscii(segments[index]) ? "ascii" : encoding, repaired: repaired.how });
-    firstRepair ??= repaired.how;
   });
 
-  return {
-    decodedName: { name: path.join("/") + (endsWithSeparator ? "/" : ""), encoding, repaired: firstRepair },
-    path,
-    pathInfo,
-    endsWithSeparator
-  };
+  return { path, pathInfo, endsWithSeparator };
 }
 
 /**

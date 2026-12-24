@@ -27,7 +27,6 @@ export const windowsNameLimit = 255;
  * @property {number} [size]
  * @property {Blob} [blob]                   a new file's data
  * @property {import("./zip-write.js").RawZipData} [raw]   an entry of a dropped ZIP
- * @property {import("./zip-names.js").DecodedName} [decodedName]
  * @property {import("./zip-names.js").SegmentInfo[]} [pathInfo]   for ZIP entries: how each segment of `path` was read
  * @property {boolean} [isSymlink]
  * @property {"encrypted" | "corrupt" | null} [error]
@@ -61,16 +60,13 @@ export const windowsNameLimit = 255;
  * @property {string} originalPath
  * @property {string} originalName
  * @property {boolean} isDirectory
- * @property {boolean} implicit           a folder only implied by the paths of its contents
  * @property {string | null} fixedPath    null when the row is excluded
  * @property {string | null} fixedName
  * @property {string | null} cp949Path    only with the CP949 option
  * @property {RowReason[]} reasons        why the row's own name changed; empty when it did not
  * @property {RowWarning[]} warnings
  * @property {Exclusion | null} excluded
- * @property {import("./zip-names.js").DecodedName | null} decodedName
  * @property {number | undefined} size
- * @property {number | undefined} lastModified
  * @property {number} depth
  * @property {import("./zip-write.js").ZipEntry | null} entry   what goes into the UTF-8 archive for this row
  */
@@ -86,9 +82,8 @@ export const windowsNameLimit = 255;
  * @typedef {object} Node
  * @property {string} originalName
  * @property {boolean} isDirectory
- * @property {boolean} implicit
+ * @property {boolean} implicit          a folder only implied by the paths of its contents
  * @property {InputItem | null} item
- * @property {InputItem | null} impliedBy  for an implicit folder, the first item inside it
  * @property {import("./zip-names.js").SegmentInfo | null} nameInfo  how this name was read from a ZIP
  * @property {Node[]} children
  * @property {Map<string, Node>} folders   child folders by their name in NFC, to merge repeated paths
@@ -114,12 +109,12 @@ export function makePlan(items, { cp949 = false, replaceNonCp949, now = Date.now
     }
     let parent = root;
     item.path.slice(0, -1).forEach((segment, index) => {
-      parent = folderNode(parent, segment, item, item.pathInfo?.[index] ?? null);
+      parent = folderNode(parent, segment, item.pathInfo?.[index] ?? null);
     });
     const name = /** @type {string} */ (item.path.at(-1));
     const nameInfo = item.pathInfo?.at(-1) ?? null;
     if (item.isDirectory) {
-      const folder = folderNode(parent, name, item, nameInfo);
+      const folder = folderNode(parent, name, nameInfo);
       // The folder's own entry decides how its name is shown, whatever paths named it first.
       folder.originalName = name;
       folder.implicit = false;
@@ -183,7 +178,6 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
       plan.rows.push(excludedRow(child, { code: "too-long", hidden: countDescendants(child) }, at));
       return;
     }
-    const decodedName = (child.item ?? child.impliedBy)?.decodedName ?? null;
 
     /** @type {RowReason[]} */
     const reasons = [...fixed[index].reasons];
@@ -218,25 +212,22 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
       warnings.push({ code: "cp949-collision", number: cp949Name.number });
     }
 
-    const lastModified = child.item?.lastModified ?? (child.isDirectory ? latestTime(child) : undefined) ?? now;
     plan.rows.push({
       originalPath,
       originalName: child.originalName,
       isDirectory: child.isDirectory,
-      implicit: child.implicit,
       fixedPath,
       fixedName: name.name,
       cp949Path,
       reasons,
       warnings,
       excluded: null,
-      decodedName,
       size: child.isDirectory ? undefined : child.item?.size ?? child.item?.blob?.size,
-      lastModified,
       depth: at.depth,
       entry: null
     });
 
+    const lastModified = child.item?.lastModified ?? (child.isDirectory ? latestTime(child) : undefined) ?? now;
     /** @type {import("./zip-write.js").ZipEntry} */
     const entry = { name: fixedPath + suffix, lastModified };
     if (child.item?.raw) {
@@ -384,16 +375,13 @@ function excludedRow(node, exclusion, at) {
     originalPath: joinPath(at.originalPath, node.originalName),
     originalName: node.originalName,
     isDirectory: node.isDirectory,
-    implicit: node.implicit,
     fixedPath: null,
     fixedName: null,
     cp949Path: null,
     reasons: [],
     warnings: [],
     excluded: exclusion,
-    decodedName: (node.item ?? node.impliedBy)?.decodedName ?? null,
     size: node.isDirectory ? undefined : node.item?.size ?? node.item?.blob?.size,
-    lastModified: node.item?.lastModified,
     depth: at.depth,
     entry: null
   };
@@ -427,21 +415,20 @@ function toWellFormed(text) {
 
 /** @param {string} name @param {boolean} isDirectory @param {boolean} implicit @param {InputItem | null} item @returns {Node} */
 function makeNode(name, isDirectory, implicit, item) {
-  return { originalName: name, isDirectory, implicit, item, impliedBy: null, nameInfo: null, children: [], folders: new Map() };
+  return { originalName: name, isDirectory, implicit, item, nameInfo: null, children: [], folders: new Map() };
 }
 
 /**
  * The folder `name` in `parent` (in either normalization), made when it is first named. Several ZIP entries can name one folder, read in
  * different encodings; a reading that changes the name's bytes is kept over one that does not, whatever the order.
- * @param {Node} parent @param {string} name @param {InputItem} item the item whose path names this folder
- * @param {import("./zip-names.js").SegmentInfo | null} nameInfo how that item's path spelled the name
+ * @param {Node} parent @param {string} name
+ * @param {import("./zip-names.js").SegmentInfo | null} nameInfo how the item whose path names this folder spelled it
  */
-function folderNode(parent, name, item, nameInfo) {
+function folderNode(parent, name, nameInfo) {
   const key = name.normalize("NFC");
   let folder = parent.folders.get(key);
   if (!folder) {
     folder = makeNode(name, true, true, null);
-    folder.impliedBy = item;
     parent.folders.set(key, folder);
     parent.children.push(folder);
   } else if (folder.implicit && name === key) {

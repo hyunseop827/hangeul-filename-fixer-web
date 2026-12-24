@@ -11,7 +11,7 @@ import { inspectZip } from "../scripts/zip-inspect.mjs";
 import { encodeCp949, replaceNonCp949 } from "../src/lib/cp949.js";
 import { blobCrc32, crc32 } from "../src/lib/crc32.js";
 import { makePlan } from "../src/lib/plan.js";
-import { decodeEntryName, decodeCp437, repairGarbledName } from "../src/lib/zip-names.js";
+import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
 import { ZipReadError, readZip } from "../src/lib/zip-read.js";
 import { ZipNameError, createZip, toDosDateTime } from "../src/lib/zip-write.js";
 import { buildRawZip, unicodePathExtra } from "./rawzip.js";
@@ -290,12 +290,17 @@ describe("zip-inspect catches what it should", () => {
 });
 
 describe("readZip", () => {
+  const encodingsOf = (items) => items.map((item) => item.pathInfo.map((info) => info.encoding));
+  // An ASCII name has the same bytes in every encoding.
+  const allReadAs = (encoding, names) => names.map((name) => name.split("/").filter(Boolean).map((part) => (/^[\x00-\x7f]*$/.test(part) ? "ascii" : encoding)));
+
   test("re-zipping this site's own archive gives the same bytes", async () => {
     const first = await bytesOf(await createZip(makePlan(sampleItems()).entries));
     const items = await readZip(new Blob([first]));
 
     assert.deepEqual(items.map((item) => item.path.join("/") + (item.isDirectory ? "/" : "")), expectedNames);
-    assert.ok(items.every((item) => item.decodedName.encoding === "utf8-flag" && item.error === null));
+    assert.deepEqual(encodingsOf(items), allReadAs("utf8-flag", expectedNames));
+    assert.ok(items.every((item) => item.error === null));
     assert.equal(items[4].lastModified, Math.floor((baseTime + 3000) / 1000) * 1000);
     assert.equal(items[4].size, report.length);
 
@@ -307,7 +312,7 @@ describe("readZip", () => {
     const plan = makePlan(sampleItems(), { cp949: true, replaceNonCp949 });
     const bytes = await bytesOf(await createZip(/** @type {any[]} */ (plan.cp949Entries), { encoding: "cp949" }));
     const items = await readZip(new Blob([bytes]));
-    assert.deepEqual(items.map((item) => item.decodedName.encoding), expectedCp949Names.map((name) => (/^[\x00-\x7f]*$/.test(name) ? "ascii" : "cp949")));
+    assert.deepEqual(encodingsOf(items), allReadAs("cp949", expectedCp949Names));
     assert.deepEqual(items.map((item) => item.path.join("/") + (item.isDirectory ? "/" : "")), expectedCp949Names);
   });
 
@@ -353,7 +358,7 @@ print(json.dumps(True))
       for (const [kind, bytes] of Object.entries(archives)) {
         const items = await readZip(new Blob([bytes]));
         assert.deepEqual(items.map((item) => item.error), [null, null, null], kind);
-        assert.ok(items.every((item) => item.decodedName.encoding === (item.path.join("").match(/^[\x00-\x7f]*$/) ? "ascii" : "utf8-flag")), kind);
+        assert.deepEqual(encodingsOf(items), [["utf8-flag", "utf8-flag"], ["utf8-flag"], ["ascii"]], kind);
 
         const plan = makePlan(items);
         assert.deepEqual(plan.entries.map((entry) => entry.name), ["과제/", "과제/보고서.hwp", "사진.jpg", "plain.txt"], kind);
@@ -381,7 +386,7 @@ print(json.dumps(True))
       const items = await readZip(new Blob([readFileSync(archivePath)]));
       const report = items.find((item) => item.path.at(-1) === decomposed("보고서.hwp"));
       assert.ok(report, "the NFD name is read as it is stored");
-      assert.equal(report.decodedName.encoding, "utf8");
+      assert.deepEqual(encodingsOf([report]), [["utf8", "utf8"]]);
 
       const plan = makePlan(items);
       assert.deepEqual(plan.entries.map((entry) => entry.name), ["과제/", "과제/보고서.hwp"]);
@@ -415,7 +420,7 @@ print(json.dumps(True))
 
     const items = await readZip(new Blob([bytes]));
     assert.deepEqual(items.map((item) => item.path), [["과제", "보고서.hwp"], ["진짜 이름.hwp"], ["wrong-crc.txt"], ["secret.txt"], ["깨진.txt"]]);
-    assert.deepEqual(items.map((item) => item.decodedName.encoding), ["cp949", "unicode-path", "ascii", "ascii", "cp949"]);
+    assert.deepEqual(encodingsOf(items), [["cp949", "cp949"], ["unicode-path"], ["ascii"], ["ascii"], ["cp949"]]);
     assert.deepEqual(items.map((item) => item.error), [null, null, null, "encrypted", null]);
 
     const plan = makePlan(items);
@@ -444,11 +449,12 @@ print(json.dumps(True))
   });
 });
 
-describe("decodeEntryName and repairGarbledName", () => {
+describe("decodeEntryPath and repairGarbledName", () => {
   test("UTF-8 read as CP437 (the most common garbling) is put back", () => {
     const garbled = decodeCp437(utf8("한글 보고서.hwp"));
     assert.deepEqual(repairGarbledName(garbled), { name: "한글 보고서.hwp", how: "cp437-utf8" });
-    assert.deepEqual(decodeEntryName(utf8(garbled), 0x800, new Uint8Array(0)), { name: "한글 보고서.hwp", encoding: "utf8-flag", repaired: "cp437-utf8" });
+    const { path, pathInfo } = decodeEntryPath(utf8(garbled), 0x800, new Uint8Array(0));
+    assert.deepEqual({ path, pathInfo }, { path: ["한글 보고서.hwp"], pathInfo: [{ encoding: "utf8-flag", repaired: "cp437-utf8" }] });
   });
 
   test("CP949 read as Latin-1 is put back", () => {
@@ -473,8 +479,8 @@ describe("decodeEntryName and repairGarbledName", () => {
     }
     assert.ok(syllable, "such a syllable exists");
     const name = `${syllable}.txt`;
-    sameSpelling(decodeEntryName(/** @type {Uint8Array} */ (encodeCp949(name)), 0, new Uint8Array(0)).name, name);
-    assert.equal(decodeEntryName(utf8("café.txt"), 0, new Uint8Array(0)).name, "café.txt", "an accented letter in a word stays UTF-8");
-    assert.equal(decodeEntryName(utf8("é.txt"), 0, new Uint8Array(0), { ambiguous: "utf8" }).name, "é.txt", "as in a Mac-made archive");
+    sameSpelling(decodeEntryPath(/** @type {Uint8Array} */ (encodeCp949(name)), 0, new Uint8Array(0)).path[0], name);
+    assert.equal(decodeEntryPath(utf8("café.txt"), 0, new Uint8Array(0)).path[0], "café.txt", "an accented letter in a word stays UTF-8");
+    assert.equal(decodeEntryPath(utf8("é.txt"), 0, new Uint8Array(0), { ambiguous: "utf8" }).path[0], "é.txt", "as in a Mac-made archive");
   });
 });

@@ -30,7 +30,6 @@ export class ZipReadError extends Error {
  * @property {number} size                   uncompressed size
  * @property {number | undefined} lastModified
  * @property {import("./zip-write.js").RawZipData} raw
- * @property {import("./zip-names.js").DecodedName} decodedName
  * @property {import("./zip-names.js").SegmentInfo[]} pathInfo   how each segment of `path` was read
  * @property {"encrypted" | "corrupt" | null} error   files only; a folder has no data to lose
  */
@@ -70,7 +69,7 @@ export async function readZip(archive) {
     const host = record.versionMadeBy >> 8;
     const hostDefault = windowsHosts.has(host) ? "cp949" : unixHosts.has(host) ? "utf8" : null;
     const ambiguous = decide(votes.get(host)) ?? hostDefault ?? decide(archiveVote) ?? "guess";
-    const { decodedName, path, pathInfo, endsWithSeparator } = decodeEntryPath(record.nameBytes, record.flags, record.centralExtra, {
+    const { path, pathInfo, endsWithSeparator } = decodeEntryPath(record.nameBytes, record.flags, record.centralExtra, {
       ambiguous,
       backslashSeparates: windowsHosts.has(host)
     });
@@ -124,7 +123,6 @@ export async function readZip(archive) {
       size: record.uncompressedSize,
       lastModified: entryTime(raw),
       raw,
-      decodedName,
       error
     });
   }
