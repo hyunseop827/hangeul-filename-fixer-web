@@ -12,8 +12,8 @@ import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-
 import { readZip } from "../src/lib/zip-read.js";
 import { createZip } from "../src/lib/zip-write.js";
 import { buildRawZip } from "./rawzip.js";
-import { decomposed } from "./support.js";
-import { hasCommand, withTemporaryFolder } from "./tools.js";
+import { decomposed, withTemporaryFolder } from "./support.js";
+import { hasCommand } from "./tools.js";
 
 const utf8 = (text) => new TextEncoder().encode(text);
 const cp949 = (text) => /** @type {Uint8Array} */ (encodeCp949(text));

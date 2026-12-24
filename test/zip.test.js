@@ -15,8 +15,8 @@ import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-
 import { ZipReadError, readZip } from "../src/lib/zip-read.js";
 import { ZipNameError, createZip, toDosDateTime } from "../src/lib/zip-write.js";
 import { buildRawZip, unicodePathExtra } from "./rawzip.js";
-import { decomposed, sameSpelling } from "./support.js";
-import { hasCommand, hasPython, python, withTemporaryFolder } from "./tools.js";
+import { decomposed, sameSpelling, withTemporaryFolder } from "./support.js";
+import { hasCommand, hasPython, python } from "./tools.js";
 
 const utf8 = (text) => new TextEncoder().encode(text);
 // Linux unzip writes non-ASCII names as "#Uxxxx" under the C locale, which build machines often use.

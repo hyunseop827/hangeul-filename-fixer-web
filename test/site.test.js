@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { withTemporaryFolder } from "./support.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // Built into a temporary folder, so the tests never leave dist/ with the test address in it.
@@ -15,14 +16,16 @@ const siteUrl = "https://example.test";
 const config = JSON.parse(readFileSync(join(root, "site", "site.json"), "utf8"));
 const pagePaths = ["/", ...config.articles, ...config.footer];
 
-/** @param {string} path */
-const html = (path) => readFileSync(join(dist, ...path.split("/").filter(Boolean), "index.html"), "utf8");
+/** Builds the site into `out`. @param {string} out @param {Record<string, string>} env SITE_URL, INDEXABLE */
+const build = (out, env) => execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, ...env }, stdio: "pipe" });
+/** @param {string} path @param {string} [folder] */
+const html = (path, folder = dist) => readFileSync(join(folder, ...path.split("/").filter(Boolean), "index.html"), "utf8");
 /** @param {string} page @param {string} property */
 const meta = (page, property) => new RegExp(`<meta (?:property|name)="${property}" content="([^"]*)">`).exec(page)?.[1];
 
 before(() => {
   // The published shape; the review-time shape ("indexable": false) is tested below.
-  execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, SITE_URL: siteUrl, DIST_DIR: dist, INDEXABLE: "true" }, stdio: "pipe" });
+  build(dist, { SITE_URL: siteUrl, INDEXABLE: "true" });
 });
 after(() => rmSync(dist, { recursive: true, force: true }));
 
@@ -142,37 +145,31 @@ describe("site build", () => {
 });
 
 describe("site address", () => {
-  /** @param {Record<string, string>} env */
-  const build = (env) => {
-    const out = mkdtempSync(join(tmpdir(), "hff-site-address-"));
-    try {
-      execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, INDEXABLE: "true", ...env }, stdio: "pipe" });
+  /** The robots.txt of a build for that address. @param {string} address */
+  const robots = (address) =>
+    withTemporaryFolder((out) => {
+      build(out, { SITE_URL: address, INDEXABLE: "true" });
       return readFileSync(join(out, "robots.txt"), "utf8");
-    } finally {
-      rmSync(out, { recursive: true, force: true });
-    }
-  };
+    });
 
-  test("a trailing slash or a path in SITE_URL is reduced to the origin; an empty one falls back to site.json", () => {
-    assert.match(build({ SITE_URL: "https://example.test//" }), /Sitemap: https:\/\/example\.test\/sitemap\.xml/);
-    assert.match(build({ SITE_URL: "https://example.test/sub/" }), /Sitemap: https:\/\/example\.test\/sitemap\.xml/);
-    assert.match(build({ SITE_URL: "" }), new RegExp(`Sitemap: ${config.url.replace(/[.]/g, "\\.")}/sitemap\\.xml`));
+  test("a trailing slash or a path in SITE_URL is reduced to the origin; an empty one falls back to site.json", async () => {
+    assert.match(await robots("https://example.test//"), /Sitemap: https:\/\/example\.test\/sitemap\.xml/);
+    assert.match(await robots("https://example.test/sub/"), /Sitemap: https:\/\/example\.test\/sitemap\.xml/);
+    assert.match(await robots(""), new RegExp(`Sitemap: ${config.url.replace(/[.]/g, "\\.")}/sitemap\\.xml`));
   });
 
-  test("an address that is not https:// stops the build", () => {
-    assert.throws(() => build({ SITE_URL: "http://example.test" }));
-    assert.throws(() => build({ SITE_URL: "example.test" }));
+  test("an address that is not https:// stops the build", async () => {
+    await assert.rejects(robots("http://example.test"));
+    await assert.rejects(robots("example.test"));
   });
 });
 
 describe("keeping the site out of search engines", () => {
-  test('"indexable": false: noindex on every page and response, no sitemap, crawling still allowed', () => {
-    const out = mkdtempSync(join(tmpdir(), "hff-site-noindex-"));
-    try {
-      execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, SITE_URL: siteUrl, DIST_DIR: out, INDEXABLE: "false" }, stdio: "pipe" });
+  test('"indexable": false: noindex on every page and response, no sitemap, crawling still allowed', async () => {
+    await withTemporaryFolder((out) => {
+      build(out, { SITE_URL: siteUrl, INDEXABLE: "false" });
       for (const path of pagePaths) {
-        const page = readFileSync(join(out, ...path.split("/").filter(Boolean), "index.html"), "utf8");
-        assert.equal((page.match(/<meta name="robots" content="noindex">/g) ?? []).length, 1, path);
+        assert.equal((html(path, out).match(/<meta name="robots" content="noindex">/g) ?? []).length, 1, path);
       }
       const headers = readFileSync(join(out, "_headers"), "utf8");
       assert.match(headers, /^\/\*\n {2}X-Robots-Tag: noindex\n/);
@@ -180,9 +177,7 @@ describe("keeping the site out of search engines", () => {
       const robots = readFileSync(join(out, "robots.txt"), "utf8");
       assert.match(robots, /User-agent: \*\nAllow: \/\n/);
       assert.doesNotMatch(robots, /Disallow|Sitemap/);
-    } finally {
-      rmSync(out, { recursive: true, force: true });
-    }
+    });
   });
 
   test("the published build has no noindex anywhere but the 404 page", () => {
@@ -193,18 +188,10 @@ describe("keeping the site out of search engines", () => {
     assert.ok(existsSync(join(dist, "sitemap.xml")));
   });
 
-  test("the switch is one line in site/site.json, and only true or false is accepted", () => {
+  test("the switch is one line in site/site.json, and only true or false is accepted", async () => {
     assert.equal(typeof config.indexable, "boolean");
-    const build = (env) => {
-      const out = mkdtempSync(join(tmpdir(), "hff-site-switch-"));
-      try {
-        execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, ...env }, stdio: "pipe" });
-      } finally {
-        rmSync(out, { recursive: true, force: true });
-      }
-    };
     for (const value of ["TRUE", "1", "yes", " true"]) {
-      assert.throws(() => build({ INDEXABLE: value }), undefined, value);
+      await assert.rejects(withTemporaryFolder((out) => build(out, { INDEXABLE: value })), undefined, value);
     }
   });
 });

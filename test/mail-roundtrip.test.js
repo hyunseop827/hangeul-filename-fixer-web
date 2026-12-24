@@ -2,8 +2,7 @@
 // a received message and judges it, and that a run without --send touches no network at all.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -23,6 +22,7 @@ import {
 } from "../scripts/mail-roundtrip.mjs";
 import { inspectZip } from "../scripts/zip-inspect.mjs";
 import { createZip } from "../src/lib/zip-write.js";
+import { withTemporaryFolder } from "./support.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const failed = (checks) => checks.filter((check) => !check.ok).map((check) => check.id);
@@ -127,9 +127,8 @@ describe("reading a received message", () => {
 });
 
 describe("updating the /mail-test/ table", () => {
-  test("writes the row for that kind of run, and the page date", () => {
-    const folder = mkdtempSync(join(tmpdir(), "hff-mail-table-"));
-    try {
+  test("writes the row for that kind of run, and the page date", async () => {
+    await withTemporaryFolder((folder) => {
       const files = { data: join(folder, "mail-test.json"), page: join(folder, "mail-test.html") };
       copyFileSync(join(root, "site", "data", "mail-test.json"), files.data);
       copyFileSync(join(root, "site", "pages", "mail-test.html"), files.page);
@@ -160,9 +159,7 @@ describe("updating the /mail-test/ table", () => {
         scriptRows(again).find((candidate) => candidate.service === "Gmail (같은 계정으로)").note,
         "Gmail에 저장된 메일 원본 기준(보낸 메일과 같은 메시지일 수 있음), 통과하지 못한 검사: Content-Disposition의 파일 이름"
       );
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+    });
   });
 
   test("the date is Korea's", () => {
@@ -174,27 +171,26 @@ describe("updating the /mail-test/ table", () => {
 describe("running the script", () => {
   // fetch is replaced by one that fails the run, so a dry run that reached the network would show.
   const noNetwork = "data:text/javascript,globalThis.fetch=()=>{throw new Error('network used')}";
+  /** @param {string[]} options */
+  const runScript = (...options) => spawnSync(process.execPath, ["--import", noNetwork, "scripts/mail-roundtrip.mjs", ...options], { cwd: root, encoding: "utf8" });
 
   test("without --send it is a dry run: nothing sent, no network", () => {
-    const run = spawnSync(process.execPath, ["--import", noNetwork, "scripts/mail-roundtrip.mjs"], { cwd: root, encoding: "utf8" });
+    const run = runScript();
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, /시험 실행이라 메일을 보내지 않았습니다/);
     assert.match(run.stdout, /Content-Disposition: attachment; filename="fixed-files.zip"/);
     assert.doesNotMatch(run.stdout + run.stderr, /network used/);
   });
 
-  test("a ZIP that fails zip-inspect is refused before anything is sent", () => {
-    const folder = mkdtempSync(join(tmpdir(), "hff-mail-zip-"));
-    try {
+  test("a ZIP that fails zip-inspect is refused before anything is sent", async () => {
+    await withTemporaryFolder((folder) => {
       const bad = join(folder, "bad.zip");
       copyFileSync(join(root, "package.json"), bad);
-      const run = spawnSync(process.execPath, ["--import", noNetwork, "scripts/mail-roundtrip.mjs", "--send", "--zip", bad], { cwd: root, encoding: "utf8" });
+      const run = runScript("--send", "--zip", bad);
       assert.equal(run.status, 2);
       assert.match(run.stderr, /fails zip-inspect before sending/);
       assert.doesNotMatch(run.stderr, /network used/);
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+    });
   });
 
   test("options are checked before anything else happens", () => {
@@ -208,7 +204,7 @@ describe("running the script", () => {
   });
 
   test("an unknown option stops the script", () => {
-    const run = spawnSync(process.execPath, ["scripts/mail-roundtrip.mjs", "--sned"], { cwd: root, encoding: "utf8" });
+    const run = runScript("--sned");
     assert.equal(run.status, 2);
     assert.match(run.stderr, /unknown option --sned/);
   });

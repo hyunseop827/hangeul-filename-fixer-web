@@ -1,5 +1,9 @@
-// Helpers shared by the tests, ported from Tests/HangeulFilenameFixerCoreTests/TestSupport.swift of the macOS app.
+// Helpers shared by the tests. The ones for names are ported from
+// Tests/HangeulFilenameFixerCoreTests/TestSupport.swift of the macOS app.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * Decomposes every modern Hangul syllable into conjoining jamo, the way macOS stores a Korean name (NFD). Everything
@@ -39,4 +43,17 @@ export function fromHex(codes) {
  */
 export function sameSpelling(actual, expected, label = "") {
   assert.strictEqual(actual, expected, `${label}\n  actual:   ${hex(actual)}\n  expected: ${hex(expected)}`);
+}
+
+/**
+ * A temporary folder that is removed after `use` returns.
+ * @template T @param {(folder: string) => T | Promise<T>} use
+ */
+export async function withTemporaryFolder(use) {
+  const folder = mkdtempSync(join(tmpdir(), "hff-test-"));
+  try {
+    return await use(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
