@@ -42,7 +42,7 @@ for (const suffix of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "\u00b9", "\u
  * @property {number} uncompressedSize
  * @property {number} crc32
  * @property {{ year: number, month: number, day: number, hour: number, minute: number, second: number }} dosTime
- * @property {number | null} unixTime  seconds, from the "UT" extra field
+ * @property {number | null} unixTime  seconds, from the "UT" extra field (signed: negative before 1970)
  * @property {number} versionMadeBy
  * @property {number} externalAttributes
  * @property {boolean} zip64
@@ -246,7 +246,7 @@ export function inspectZip(bytes, { encoding = "utf8" } = {}) {
         minute: (time >> 5) & 0x3f,
         second: (time & 0x1f) * 2
       },
-      unixTime: timestamp && timestamp.length >= 5 && timestamp[0] & 1 ? new DataView(timestamp.buffer, timestamp.byteOffset + 1, 4).getUint32(0, true) : null,
+      unixTime: timestamp && timestamp.length >= 5 && timestamp[0] & 1 ? new DataView(timestamp.buffer, timestamp.byteOffset + 1, 4).getInt32(0, true) : null,
       versionMadeBy,
       externalAttributes,
       zip64: entryZip64,

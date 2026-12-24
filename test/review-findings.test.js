@@ -581,4 +581,42 @@ describe("fifth review", () => {
       ]);
     }
   });
+
+  test("a time before 1970 is read as it is, and the folder made for the file gets the earliest DOS date", async () => {
+    // 1969-01-01 00:00:00 UTC. Zip tools write a time before 1970 as a negative number of seconds.
+    const seconds = -31_536_000;
+    const timestamp = Buffer.alloc(9);
+    timestamp.writeUInt16LE(0x5455, 0);
+    timestamp.writeUInt16LE(5, 2);
+    timestamp.writeUInt8(1, 4);
+    timestamp.writeInt32LE(seconds, 5);
+    const unix = Buffer.alloc(12);
+    unix.writeUInt16LE(0x5855, 0);
+    unix.writeUInt16LE(8, 2);
+    unix.writeInt32LE(seconds - 60, 4); // access time
+    unix.writeInt32LE(seconds, 8); // modification time
+
+    for (const field of [timestamp, unix]) {
+      const archive = buildRawZip([{ name: utf8("old/a.txt"), versionMadeBy: unixHost, extra: new Uint8Array(field), data: utf8("a") }]);
+      const items = await readZip(new Blob([archive]));
+      assert.equal(items[0].lastModified, seconds * 1000);
+
+      // "old" has no entry of its own and takes the file's time. A DOS date cannot be earlier than 1980, and the
+      // writer gives a time before 1970 no 0x5455 field (tools disagree on its sign), so every tool reads 1980-01-01.
+      const written = await bytesOf(await createZip(makePlan(items).entries));
+      const result = inspectZip(written);
+      assert.deepEqual(result.errors, []);
+      const [folder, file] = result.entries;
+      assert.deepEqual([folder.name, file.name], ["old/", "old/a.txt"]);
+      assert.deepEqual(folder.dosTime, { year: 1980, month: 1, day: 1, hour: 0, minute: 0, second: 0 });
+      assert.equal(folder.unixTime, null);
+      // The file is copied with its own fields, and the inspector reads them as readZip does.
+      assert.equal(file.unixTime, field === timestamp ? seconds : null);
+
+      // Dropped again, the written ZIP gives the same times and the same bytes.
+      const again = await readZip(new Blob([written]));
+      assert.deepEqual(again.map((item) => item.lastModified), [new Date(1980, 0, 1).getTime(), seconds * 1000]);
+      assert.deepEqual(await bytesOf(await createZip(makePlan(again).entries)), written);
+    }
+  });
 });

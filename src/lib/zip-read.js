@@ -326,14 +326,15 @@ async function readLocalHeader(archive, offset) {
  * @param {import("./zip-write.js").RawZipData} raw
  */
 function entryTime(raw) {
+  // Signed, as Info-ZIP defines both fields: a time before 1970 is negative. (Unsigned would read 2038–2106 instead.)
   const timestamp = findExtraField(raw.centralExtra, 0x5455) ?? findExtraField(raw.localExtra, 0x5455);
   if (timestamp && timestamp.length >= 5 && timestamp[0] & 1) {
-    return new DataView(timestamp.buffer, timestamp.byteOffset, timestamp.byteLength).getUint32(1, true) * 1000;
+    return new DataView(timestamp.buffer, timestamp.byteOffset, timestamp.byteLength).getInt32(1, true) * 1000;
   }
   // The older Info-ZIP Unix field (0x5855, written by ditto): access time, then modification time.
   const unix = findExtraField(raw.centralExtra, 0x5855) ?? findExtraField(raw.localExtra, 0x5855);
   if (unix && unix.length >= 8) {
-    return new DataView(unix.buffer, unix.byteOffset, unix.byteLength).getUint32(4, true) * 1000;
+    return new DataView(unix.buffer, unix.byteOffset, unix.byteLength).getInt32(4, true) * 1000;
   }
 
   const { dosDate, dosTime } = raw;
