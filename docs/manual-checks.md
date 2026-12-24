@@ -55,7 +55,7 @@ npm run manual-kit
 
 ## 결과 반영
 
-결과(날짜, 환경, 그리고 2번의 4–5단계가 각각 맞았는지)를 알려 주면 [site/data/mail-test.json](../site/data/mail-test.json)의 해당 줄을 고칩니다. 이 줄들의 **정상**은 받은 메일의 첨부 이름이 `fixed-files.zip` 그대로이고, 두 해시가 같고, `inspect-zip`이 `OK`라는 뜻입니다(`/mail-test/`의 "표 읽는 법"과 같은 기준). 하나라도 틀리면 검사 실패로 적고, 어느 단계인지 함께 적습니다. 해당하는 줄은 아래와 같습니다.
+결과(날짜, 환경, 그리고 2번의 4–5단계가 각각 맞았는지)는 [site/data/mail-test.json](../site/data/mail-test.json)의 해당 줄에 적습니다. 이 줄들의 **정상**은 받은 메일의 첨부 이름이 `fixed-files.zip` 그대로이고, 두 해시가 같고, `inspect-zip`이 `OK`라는 뜻입니다(`/mail-test/`의 "표 읽는 법"과 같은 기준). 하나라도 틀리면 검사 실패로 적고, 어느 단계인지 함께 적습니다. 해당하는 줄은 아래와 같습니다.
 
 - "Chrome (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip"
 - "Safari (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip"

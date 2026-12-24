@@ -12,7 +12,7 @@
 //
 //   node scripts/mail-roundtrip.mjs                      # dry run
 //   node scripts/mail-roundtrip.mjs --send               # to your own address
-//   node scripts/mail-roundtrip.mjs --send --to other@gmail.com   # to a second Gmail account, read there
+//   node scripts/mail-roundtrip.mjs --send --to <second-gmail-address>   # to a second Gmail account, read there
 //   node scripts/mail-roundtrip.mjs --send --zip ~/Downloads/fixed-files.zip   # a ZIP downloaded from the site
 //   node scripts/mail-roundtrip.mjs --send --update-table
 //

@@ -50,3 +50,7 @@ npm run serve
 - [메일 왕복 스크립트](docs/mail-roundtrip.md): Gmail API로 ZIP을 보내고 받은 메일을 검사
 - [사람이 직접 하는 확인](docs/manual-checks.md): Windows 화면과 Gmail 웹 첨부를 확인하는 순서
 - [후속 작업](docs/follow-up.md): 남은 확인과 정할 것
+
+## 라이선스
+
+비상업 라이선스입니다. 무료로 쓰고 고치고 나눌 수 있습니다. 나눌 때는 라이선스와 저작권 표시를 함께 두어야 하고, 상업적으로 이용하려면 허락이 필요합니다. 자세한 내용은 [LICENSE](LICENSE)에 있습니다.
