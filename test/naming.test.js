@@ -321,8 +321,6 @@ describe("SwiftPitfallTests.swift (names compared by their code points)", () => 
     const compatibleName = windowsSafeFileName(stem, extension);
     assert.notStrictEqual(compatibleName, decomposedName);
     sameSpelling(compatibleName, composedName);
-    assert.notStrictEqual("report.txt", "Report.txt");
-    assert.notStrictEqual("\u00e9", "e\u0301");
   });
 });
 

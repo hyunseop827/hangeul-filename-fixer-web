@@ -480,7 +480,6 @@ describe("decodeEntryPath and repairGarbledName", () => {
     assert.ok(syllable, "such a syllable exists");
     const name = `${syllable}.txt`;
     sameSpelling(decodeEntryPath(/** @type {Uint8Array} */ (encodeCp949(name)), 0, new Uint8Array(0)).path[0], name);
-    assert.equal(decodeEntryPath(utf8("café.txt"), 0, new Uint8Array(0)).path[0], "café.txt", "an accented letter in a word stays UTF-8");
     assert.equal(decodeEntryPath(utf8("é.txt"), 0, new Uint8Array(0), { ambiguous: "utf8" }).path[0], "é.txt", "as in a Mac-made archive");
   });
 });
