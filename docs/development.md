@@ -23,7 +23,7 @@ src/lib/        규칙과 ZIP (브라우저와 Node 공용, 의존성 없음)
   crc32.js        CRC-32 (slicing-by-8, 스트리밍)
 src/app/        도구 화면 (드롭 수집, 표, 다운로드), 모든 페이지의 화면 테마 메뉴(theme.js)
 site/           페이지(site/pages), 스타일, 정적 파일(_headers, og.jpg), 사이트 설정(site.json), 메일 표 데이터
-scripts/        빌드, 로컬 서버, ZIP 검사기, Swift 대조, 수동 확인 꾸러미, CP949 표·OG 이미지 생성
+scripts/        빌드, 로컬 서버, ZIP 검사기, Swift 대조, CP949 표·OG 이미지 생성
 test/           단위·ZIP 바이트·사이트 테스트 (node:test)
 e2e/            브라우저 테스트 (Playwright)
 docs/           규칙, 개발·테스트, 배포, 사람이 직접 하는 확인, 후속 작업, README 그림(images/, 첫 화면이 바뀌면 다시 찍기)
@@ -91,6 +91,6 @@ node scripts/zip-inspect.mjs ~/Downloads/fixed-files.zip
 CHROME_PATH="$(ls -d ~/Library/Caches/ms-playwright/chromium-*/chrome-mac*/*.app/Contents/MacOS/* | head -1)" npx lighthouse@13.5.0 http://127.0.0.1:4173/ --only-categories=performance,accessibility,best-practices,seo --view
 ```
 
-**사람이 직접 하는 확인** — Windows 화면에서 이름이 어떻게 보이는지와 브라우저로 Gmail 웹에 첨부하는 경로는 자동 테스트로 볼 수 없습니다. 순서와 준비물(`npm run manual-kit`)은 [manual-checks.md](manual-checks.md)에 있습니다.
+**사람이 직접 하는 확인** — Windows 화면에서 이름이 어떻게 보이는지와 브라우저로 Gmail 웹에 첨부하는 경로는 자동 테스트로 볼 수 없습니다. 순서와 준비물은 [manual-checks.md](manual-checks.md)에 있습니다.
 
 생성물 다시 만들기: CP949 표 `npm run gen:cp949`(Python 필요), OG 이미지 `node scripts/make-og-image.mjs`(Playwright Chromium 필요).

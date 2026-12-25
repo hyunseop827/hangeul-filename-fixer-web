@@ -17,7 +17,7 @@
 1.2–1.4의 순서는 [manual-checks.md](manual-checks.md)에 있습니다.
 
 **1.1을 할 때 알아 둘 것**
-- 보낼 ZIP은 `npm run manual-kit`이 만드는 `results/manual-kit/fixed-files.zip`입니다(사이트와 같은 코드로 만듦).
+- 보낼 ZIP은 manual-checks.md의 준비대로 사이트에서 받은 `fixed-files.zip`입니다.
 - 확장의 파일 올리기 기능으로 첨부하므로 macOS 파일 선택 창을 거치지 않습니다.
   - ZIP 이름은 영문이라 이 차이가 결과에 영향을 주지 않을 것으로 봅니다(추론).
   - 한글 이름 파일을 그대로 첨부해 보는 비교(manual-checks.md 2번의 6단계)는 근거로 쓰지 않습니다.

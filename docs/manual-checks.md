@@ -2,28 +2,23 @@
 
 자동 테스트로는 볼 수 없는 것들입니다. Windows 화면에 이름이 어떻게 보이는지, 그리고 브라우저로 Gmail 웹에 첨부할 때 이름이 어떻게 되는지입니다. 결과는 [site/data/mail-test.json](../site/data/mail-test.json)의 표(`/mail-test/` 페이지)와 첫 화면·설명 글의 "확인하는 중" 문구에 반영합니다.
 
-## 준비 (Mac에서 1분)
+## 준비 (Mac에서)
 
-```bash
-npm run manual-kit
-```
-
-`results/manual-kit/`에 아래 파일이 생깁니다. ZIP은 사이트와 같은 코드로 만듭니다.
-
-| 파일 | 쓰는 곳 |
-| --- | --- |
-| `fixed-files.zip` | Windows에서 열어 보기 (UTF-8 ZIP) |
-| `fixed-files-cp949.zip` | Windows에서 열어 보기 (구형 Windows용) |
-| `expected-names.txt` | 풀었을 때 보여야 하는 이름 |
-| `mac-names/` | Mac식(자소 분리) 이름의 파일들. 사이트에 넣어 ZIP을 받을 때 씁니다 |
+1. Mac식(자소 분리) 이름의 파일을 만듭니다. 바탕화면에 `mac-names/` 폴더가 생깁니다.
+   ```bash
+   node -e 'for (const name of ["과제/홍길동_레포트_진짜최종.hwp", "사진😀.jpg"]) { const file = path.join(os.homedir(), "Desktop/mac-names", name.normalize("NFD")); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, name); }'
+   ```
+2. Chrome에서 사이트(<https://hangeul-filename-fixer-web.hs827.workers.dev>, 또는 `npm run serve`의 <http://127.0.0.1:4173>)를 열고 `mac-names/` 안의 파일과 폴더를 모두 끌어다 놓습니다.
+3. **구형 Windows용(CP949) ZIP도 함께 받기**를 켜고 **정리된 파일 받기(ZIP)** 버튼을 누릅니다. `fixed-files.zip`과 `fixed-files-cp949.zip`이 받아집니다.
+4. 결과 표를 화면 캡처해 둡니다. **바뀐 이름** 칸의 이름이 ZIP을 풀었을 때 보여야 하는 이름입니다.
 
 ## 1. Windows에서 ZIP 열기 (5분)
 
-1. `fixed-files.zip`, `fixed-files-cp949.zip`, `expected-names.txt`를 Windows PC로 옮깁니다. USB, 클라우드 드라이브, 내게 쓴 메일 어느 것이든 괜찮습니다.
-2. `fixed-files.zip`을 오른쪽 클릭해 **모두 압축 풀기**를 누르고, 풀린 폴더의 이름을 `expected-names.txt`와 비교합니다.
+1. `fixed-files.zip`, `fixed-files-cp949.zip`, 결과 표 캡처를 Windows PC로 옮깁니다. USB, 클라우드 드라이브, 내게 쓴 메일 어느 것이든 괜찮습니다.
+2. `fixed-files.zip`을 오른쪽 클릭해 **모두 압축 풀기**를 누르고, 풀린 폴더의 이름을 결과 표의 **바뀐 이름**과 비교합니다.
 3. 같은 ZIP을 더블클릭해 탐색기 안에서 열었을 때의 이름도 봅니다.
 4. 반디집이나 7-Zip이 있으면 그것으로도 열어 봅니다.
-5. `fixed-files-cp949.zip`도 같은 방법으로 봅니다. 한국어 Windows에서는 이름이 제대로 보여야 하고, `사진😀.jpg`는 `사진_.jpg`로 보이는 것이 정상입니다.
+5. `fixed-files-cp949.zip`도 같은 방법으로 봅니다. 한국어 Windows에서는 이름이 제대로 보여야 하고, `사진😀.jpg`는 `사진_.jpg`로 보이는 것이 정상입니다(결과 표에도 `CP949: 사진_.jpg`로 나옴).
 
 **실패의 모습**: `ㅎㅗㅇㄱㅣㄹㄷㅗㅇ`처럼 자음·모음이 풀린 이름, 또는 `怨쇱젣`처럼 알아볼 수 없는 글자.
 
@@ -31,7 +26,7 @@ npm run manual-kit
 
 ## 2. Chrome으로 Gmail 웹에 첨부 (Mac에서 5분)
 
-1. Chrome에서 사이트(<https://hangeul-filename-fixer-web.hs827.workers.dev>, 또는 `npm run serve`의 <http://127.0.0.1:4173>)를 엽니다. `mac-names/` 안의 파일과 폴더를 모두 끌어다 놓고 **정리된 파일 받기(ZIP)** 버튼을 누릅니다.
+1. Chrome에서 `fixed-files.zip`을 받습니다(준비의 2–3단계). 준비하면서 Chrome으로 받은 것을 그대로 써도 됩니다.
 2. 받은 `fixed-files.zip`을 다운로드 폴더에서 **바탕화면으로 옮깁니다**. 나중에 메일로 받을 사본과 섞이지 않게 하려는 것입니다.
 3. 같은 Chrome에서 Gmail을 열어 **내게** 새 메일을 쓰고, 바탕화면의 `fixed-files.zip`을 첨부해 보냅니다.
 4. 받은 메일을 열고 오른쪽 위 **⋮ → 원본 보기**를 누른 뒤 `filename=`을 찾습니다. `filename=fixed-files.zip` 또는 `filename="fixed-files.zip"`이어야 합니다.
