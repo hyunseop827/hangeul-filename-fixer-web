@@ -38,7 +38,7 @@ const windowsNameLimit = 255;
  *   | import("./naming.js").NameReason
  *   | { code: "collision", number: number }
  *   | { code: "encoding", from: import("./zip-names.js").NameEncoding }
- *   | { code: "repaired", how: import("./zip-names.js").Repair }
+ *   | { code: "repaired" }
  *   | { code: "invalid-unicode" }
  * )} RowReason
  * @typedef {(
@@ -49,7 +49,7 @@ const windowsNameLimit = 255;
  * )} RowWarning
  * @typedef {(
  *   | { code: "mac-metadata", hidden: number }
- *   | { code: "too-long", hidden: number }
+ *   | { code: "too-long" }
  *   | { code: "symlink" }
  *   | { code: "encrypted" }
  *   | { code: "corrupt" }
@@ -159,7 +159,7 @@ function visitFolder(folder, at, plan, replaceNonCp949, now) {
     // its replacements every character of the CP949 path has a code: one byte for ASCII, two otherwise.)
     const cp949Bytes = cp949Path === null ? 0 : [...cp949Path + suffix].reduce((sum, character) => sum + (character.charCodeAt(0) < 0x80 ? 1 : 2), 0);
     if (new TextEncoder().encode(fixedPath + suffix).length > 0xffff || cp949Bytes > 0xffff) {
-      plan.rows.push(excludedRow(child, { code: "too-long", hidden: countDescendants(child) }, at));
+      plan.rows.push(excludedRow(child, { code: "too-long" }, at));
       return;
     }
 
@@ -239,7 +239,7 @@ function reasonsFor(node, naming) {
     reasons.push({ code: "invalid-unicode" });
   }
   if (node.nameInfo?.repaired) {
-    reasons.push({ code: "repaired", how: node.nameInfo.repaired });
+    reasons.push({ code: "repaired" });
   }
   // A name from a ZIP that was CP949, or UTF-8 without the flag, is written as flagged UTF-8 even when it reads the
   // same: the bytes, and what an old Windows shows, change.

@@ -240,7 +240,7 @@ describe("the planner (correctness 8, 9, 10; macOS 2, 4, 5; Windows 2, 5)", () =
 
   test("a repaired name says so", () => {
     const plan = makePlan([{ path: ["과제.hwp"], blob: new Blob([]), pathInfo: [{ encoding: "utf8-flag", repaired: "latin1-cp949" }] }]);
-    assert.deepEqual(plan.rows[0].reasons, [{ code: "repaired", how: "latin1-cp949" }]);
+    assert.deepEqual(plan.rows[0].reasons, [{ code: "repaired" }]);
   });
 
   test('"._x" is left out only next to "x"; a "._" name of its own stays', () => {
@@ -372,7 +372,7 @@ describe("second review: the fixes themselves", () => {
       { encoding: "utf8-flag", repaired: "latin1-cp949" }
     ]);
     const rows = makePlan(items).rows;
-    assert.deepEqual(rows.map((row) => row.reasons), [[], [{ code: "repaired", how: "latin1-cp949" }]]);
+    assert.deepEqual(rows.map((row) => row.reasons), [[], [{ code: "repaired" }]]);
   });
 
   test("ZIP64 whose end record carries extensible data, with data in front of the archive", async () => {
@@ -464,7 +464,7 @@ describe("third review: repairs on whole paths, unknown systems, ZIP64 fallbacks
       { path: [`${long}.txt`], blob: new Blob(["1"]) },
       { path: [`${long.toUpperCase()}.txt`], blob: new Blob(["2"]) }
     ]);
-    assert.deepEqual(plan.rows[1].excluded, { code: "too-long", hidden: 0 });
+    assert.deepEqual(plan.rows[1].excluded, { code: "too-long" });
     assert.deepEqual(inspectZip(await bytesOf(await createZip(plan.entries))).errors, []);
   });
 });
@@ -499,7 +499,7 @@ describe("fourth review", () => {
       ],
       { cp949: true, replaceNonCp949 }
     );
-    assert.deepEqual(plan.rows[1].excluded, { code: "too-long", hidden: 0 });
+    assert.deepEqual(plan.rows[1].excluded, { code: "too-long" });
     await createZip(/** @type {any[]} */ (plan.cp949Entries), { encoding: "cp949" });
     await createZip(plan.entries);
   });
