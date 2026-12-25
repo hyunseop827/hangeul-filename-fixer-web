@@ -32,7 +32,7 @@ Windows 화면에서 이름이 그대로 보이는지와 브라우저로 Gmail �
 
 ## 로컬에서 실행
 
-Node 22 이상이 필요합니다(`.nvmrc`는 22).
+Node 22.2 이상이 필요합니다(`.nvmrc`는 22).
 
 ```bash
 npm ci
