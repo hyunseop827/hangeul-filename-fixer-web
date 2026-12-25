@@ -1,4 +1,5 @@
 // The Korean wording of the result table: why a name changed, warnings, and why an entry was left out.
+import { maxFolderDepth } from "../lib/plan.js";
 
 /** @param {number} bytes */
 export function formatSize(bytes) {
@@ -118,6 +119,8 @@ export function exclusionLabel(exclusion) {
       return "제외: 암호가 걸린 파일";
     case "corrupt":
       return "제외: 손상된 항목";
+    case "too-deep":
+      return "제외: 폴더가 너무 깊음";
     case "too-long":
       return "제외: 이름이 너무 김";
     default:
@@ -136,6 +139,8 @@ export function exclusionHelp(exclusion) {
       return "암호가 걸린 ZIP 항목은 다시 담을 수 없어 뺐습니다. 압축을 풀어 파일로 넣어 주세요.";
     case "corrupt":
       return "ZIP 안의 이 항목을 읽을 수 없었습니다.";
+    case "too-deep":
+      return `폴더가 ${maxFolderDepth}단계보다 깊어 안에 든 것까지 모두 뺐습니다. Windows 탐색기도 이렇게 깊은 경로는 풀지 못합니다.`;
     case "too-long":
       return "ZIP에 담을 수 있는 이름 길이를 넘었습니다.";
     default:

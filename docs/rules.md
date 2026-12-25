@@ -21,7 +21,7 @@ macOS 앱의 `Naming.swift`(원본은 Electron 시절 `electron/naming.ts`)와 �
 
 **사양 글(이 저장소에는 없음)과 다른 점** (Swift와 같은 결과가 우선이라 Swift를 따름): 빈 이름은 `unnamed`가 아니라 `파일`, 예약 이름은 뒤가 아니라 앞에 `_`, 제어 문자는 지우지 않고 `_`로 바꿈, 예약 이름에 `COM¹²³`·`LPT¹²³` 포함. `CONIN$`·`CONOUT$`는 Swift와 같이 예약 이름으로 보지 않습니다.
 
-그 밖에 이 사이트가 정한 것: macOS 메타데이터(`.DS_Store`, 짝이 있는 `._x`, `__MACOSX`, `Icon\r`, `.Trashes`, `.Spotlight-V100` 등)와 심볼릭 링크, 암호화된 ZIP 항목은 ZIP에 넣지 않고 표에 "제외"로 보여 줍니다. NFC/NFD 표기만 다른 같은 폴더는 하나로 합칩니다.
+그 밖에 이 사이트가 정한 것: macOS 메타데이터(`.DS_Store`, 짝이 있는 `._x`, `__MACOSX`, `Icon\r`, `.Trashes`, `.Spotlight-V100` 등)와 심볼릭 링크, 암호화된 ZIP 항목, 256단계보다 깊은 폴더(안에 든 것까지)는 ZIP에 넣지 않고 표에 "제외"로 보여 줍니다. NFC/NFD 표기만 다른 같은 폴더는 하나로 합칩니다.
 
 ## ZIP 기록 규칙
 

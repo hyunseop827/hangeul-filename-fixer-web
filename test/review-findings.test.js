@@ -688,3 +688,19 @@ describe("fifth review", () => {
     });
   });
 });
+
+describe("crafted ZIPs", () => {
+  /** What the page makes of the dropped files. @param {File[]} files */
+  const planOf = async (...files) => makePlan(combineSources(await sourcesFromInput(files)));
+
+  test("a name with as many folders as a ZIP can say, 32,767, gets a list; what else is in the ZIP is taken", async () => {
+    const name = utf8(`${"a/".repeat(32_767)}f`);
+    assert.equal(name.length, 0xffff);
+    const plan = await planOf(new File([buildRawZip([{ name, data: utf8("x") }, { name: utf8("a/과제.hwp"), data: utf8("hwp") }])], "깊은 폴더.zip"));
+
+    assert.deepEqual(plan.rows.filter((row) => row.excluded).map((row) => [row.depth, row.excluded]), [[256, { code: "too-deep" }]]);
+    const { entries, errors } = inspectZip(await bytesOf(await createZip(plan.entries)));
+    assert.deepEqual(errors, []);
+    assert.deepEqual([entries.length, entries.at(-1).name], [257, "a/과제.hwp"]);
+  });
+});

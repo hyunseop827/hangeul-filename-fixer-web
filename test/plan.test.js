@@ -124,6 +124,45 @@ describe("makePlan", () => {
   });
 });
 
+describe("folders nested very deep", () => {
+  /** `count` folders, one inside the other: ["a", "a", "a"]. */
+  const nested = (count) => Array(count).fill("a");
+
+  test("256 folders are taken; the next one is left out with what is in it, whatever names it", () => {
+    const plan = makePlan([
+      { path: [...nested(256), "in the last folder.txt"] },
+      { path: [...nested(257), "one too deep.txt"] },
+      { path: nested(257), isDirectory: true },
+      { path: [...nested(300), "far below.txt"] },
+      { path: nested(300), isDirectory: true },
+      { path: ["top.txt"] }
+    ]);
+
+    assert.deepEqual(plan.rows.map((row) => [row.originalPath, row.depth, row.excluded]), [
+      ...nested(256).map((_name, index) => [nested(index + 1).join("/"), index, null]),
+      [`${nested(256).join("/")}/in the last folder.txt`, 256, null],
+      [nested(257).join("/"), 256, { code: "too-deep" }],
+      ["top.txt", 0, null]
+    ]);
+    assert.equal(plan.entries.length, 258);
+  });
+
+  const deep = nested(3_000);
+  const shapes = {
+    "named by a file's path": [{ path: [...deep, "f.txt"] }],
+    "with an entry for each folder": deep.map((_name, index) => ({ path: deep.slice(0, index + 1), isDirectory: true })),
+    "with an entry and a time for each folder": deep.map((_name, index) => ({ path: deep.slice(0, index + 1), isDirectory: true, lastModified: 0 })),
+    "in __MACOSX": [{ path: ["__MACOSX", ...deep, "f.txt"] }],
+    'in the "._" twin of a file': [{ path: ["x"] }, { path: ["._x", ...deep, "f.txt"] }],
+    "below a name that leaves no room for them in a ZIP": [{ path: ["x".repeat(65_530), ...deep, "f.txt"] }]
+  };
+  for (const [shape, items] of Object.entries(shapes)) {
+    test(`3,000 folders ${shape} get a list`, () => {
+      assert.ok(makePlan(items).rows.at(-1)?.excluded);
+    });
+  }
+});
+
 describe("makePlan with the CP949 option", () => {
   test("names CP949 cannot spell get _ in the CP949 archive only, with a warning", () => {
     const plan = makePlan([file("사진😀.jpg"), file("한글.txt")], { cp949: true, replaceNonCp949 });

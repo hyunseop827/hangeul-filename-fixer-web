@@ -4,6 +4,8 @@ import { exclusionHelp, exclusionLabel, formatSize, reasonHelp, reasonLabel, war
 
 /** Beyond this many rows the table stops; the ZIP still has everything. */
 const shownRowLimit = 2000;
+/** Rows nested deeper are indented no further: the indentation would push the names and labels out of the table's box. */
+const indentedDepthLimit = 16;
 
 /**
  * @param {string} tag @param {Record<string, string>} [attributes] @param {Array<Node | string>} [children]
@@ -50,7 +52,7 @@ function renderRow(row, { rawMode, onRawDownload }) {
   if (row.isDirectory) tr.classList.add("is-folder");
   if (row.excluded) tr.classList.add("is-excluded");
   // Through the CSSOM: the CSP refuses style attributes.
-  tr.style.setProperty("--depth", String(row.depth));
+  tr.style.setProperty("--depth", String(Math.min(row.depth, indentedDepthLimit)));
 
   // Original name, shown the way Windows tends to show it: separated jamo are highlighted.
   const original = element("span", { class: "name", title: row.originalPath });

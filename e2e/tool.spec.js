@@ -213,6 +213,25 @@ test("a ZIP next to other files goes into a folder named after it", async ({ pag
   expect(report.entries.map((entry) => entry.name)).toEqual(["other.txt", "묶음/", "묶음/inside.txt"]);
 });
 
+test("folders nested thousands deep in a ZIP are left out and shown as such; the rest is taken", async ({ page }) => {
+  const zip = buildRawZip([
+    { name: Buffer.from("과제.hwp"), flags: 0x800, data: Buffer.from("hwp") },
+    { name: Buffer.from(`${"a/".repeat(32_767)}f`), data: Buffer.from("x") }
+  ]);
+  await page.locator("#file-input").setInputFiles([{ name: "깊은 폴더.zip", mimeType: "application/zip", buffer: Buffer.from(zip) }]);
+  await expect(page.locator("#summary")).toContainText("파일 1개 · 폴더 256개");
+  await expect(page.locator("#summary")).toContainText("제외 1개");
+  expect((await tableRows(page)).at(-1)).toEqual(["a", "ZIP에 넣지 않음", "제외: 폴더가 너무 깊음"]);
+  // The indentation does not push the row out of the table's box, which would hide it.
+  expect(await page.locator(".table-wrap").evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+  await page.getByRole("button", { name: "제외: 폴더가 너무 깊음" }).click();
+  await expect(page.locator(".chip-help")).toContainText("256단계");
+
+  const report = inspect((await download(page))["fixed-files.zip"]);
+  expect(report.entries).toHaveLength(257);
+  expect(report.entries[0].name).toBe("과제.hwp");
+});
+
 test("a file that only looks like a ZIP goes in as a file, with a note", async ({ page }) => {
   await page.locator("#file-input").setInputFiles([file("가짜.zip", "not a zip")]);
   await expect(page.locator("#messages")).toContainText("ZIP으로 읽을 수 없어 파일 그대로 넣었습니다");

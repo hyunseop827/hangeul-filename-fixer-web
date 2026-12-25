@@ -18,6 +18,12 @@ export const windowsPathWarningLength = 160;
 export const windowsFolderPathWarningLength = 148;
 /** NTFS allows 255 UTF-16 units per name. */
 const windowsNameLimit = 255;
+/**
+ * How many folders may be nested; the next one is left out with what is in it. The functions that walk the tree call
+ * themselves for every level: one name in a crafted ZIP can hold 32,767 folders, and fewer than 1,500 can overflow
+ * the call stack. Windows Explorer cannot open paths this deep: its 260 characters hold about 130 folders at most.
+ */
+export const maxFolderDepth = 256;
 
 /**
  * @typedef {object} InputItem
@@ -49,6 +55,7 @@ const windowsNameLimit = 255;
  * )} RowWarning
  * @typedef {(
  *   | { code: "mac-metadata", hidden: number }
+ *   | { code: "too-deep" }
  *   | { code: "too-long" }
  *   | { code: "symlink" }
  *   | { code: "encrypted" }
@@ -84,6 +91,7 @@ const windowsNameLimit = 255;
  * @property {string} originalName
  * @property {boolean} isDirectory
  * @property {boolean} implicit          a folder only implied by the paths of its contents
+ * @property {boolean} isTooDeep         a folder below maxFolderDepth: it stands for all that is in it
  * @property {InputItem | null} item
  * @property {import("./zip-names.js").SegmentInfo | null} nameInfo  how this name was read from a ZIP
  * @property {Node[]} children
@@ -108,22 +116,23 @@ export function makePlan(items, { cp949 = false, replaceNonCp949, now = Date.now
     if (item.path.length === 0) {
       continue;
     }
-    let parent = root;
-    item.path.slice(0, -1).forEach((segment, index) => {
-      parent = folderNode(parent, segment, item.pathInfo?.[index] ?? null);
+    const folders = item.isDirectory ? item.path : item.path.slice(0, -1);
+    let folder = root;
+    folders.slice(0, maxFolderDepth + 1).forEach((segment, index) => {
+      folder = folderNode(folder, segment, item.pathInfo?.[index] ?? null);
     });
     const name = /** @type {string} */ (item.path.at(-1));
-    const nameInfo = item.pathInfo?.at(-1) ?? null;
-    if (item.isDirectory) {
-      const folder = folderNode(parent, name, nameInfo);
+    if (folders.length > maxFolderDepth) {
+      folder.isTooDeep = true;
+    } else if (item.isDirectory) {
       // The folder's own entry decides how its name is shown, whatever paths named it first.
       folder.originalName = name;
       folder.implicit = false;
       folder.item = item;
     } else {
       const node = makeNode(name, false, false, item);
-      node.nameInfo = nameInfo;
-      parent.children.push(node);
+      node.nameInfo = item.pathInfo?.at(-1) ?? null;
+      folder.children.push(node);
     }
   }
 
@@ -376,6 +385,9 @@ export function isMacMetadataName(name) {
 function exclusionsOf(folder) {
   const names = new Set(folder.children.map((child) => child.originalName.normalize("NFC")));
   return folder.children.map((node) => {
+    if (node.isTooDeep) {
+      return /** @type {Exclusion} */ ({ code: "too-deep" });
+    }
     if (node.item?.error && !node.isDirectory) {
       return /** @type {Exclusion} */ ({ code: node.item.error });
     }
@@ -451,7 +463,7 @@ function toWellFormed(text) {
 
 /** @param {string} name @param {boolean} isDirectory @param {boolean} implicit @param {InputItem | null} item @returns {Node} */
 function makeNode(name, isDirectory, implicit, item) {
-  return { originalName: name, isDirectory, implicit, item, nameInfo: null, children: [], folders: new Map() };
+  return { originalName: name, isDirectory, implicit, isTooDeep: false, item, nameInfo: null, children: [], folders: new Map() };
 }
 
 /**
