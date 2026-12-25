@@ -20,6 +20,8 @@ for (const path of paths) {
 
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
+    // The headers of site/public/_headers are sent, whatever the search setting is.
+    expect(response?.headers()["content-security-policy"]).toContain("default-src 'none'");
     // While the site is being proofread ("indexable": false in site/site.json), search engines are told to stay out.
     expect(response?.headers()["x-robots-tag"]).toBe(config.indexable === false ? "noindex" : undefined);
     await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(config.indexable === false ? 1 : 0);
@@ -145,6 +147,12 @@ test("an unknown address shows the 404 page", async ({ page }) => {
   expect(response?.status()).toBe(404);
   await expect(page.locator("h1")).toHaveText("페이지를 찾을 수 없습니다");
   await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1);
+});
+
+test("an address without its closing slash is sent on to the one with it", async ({ request }) => {
+  const response = await request.get("/why", { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers()["location"]).toBe("/why/");
 });
 
 test("images and other files carry the same search setting", async ({ request }) => {
