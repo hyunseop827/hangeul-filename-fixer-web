@@ -37,13 +37,15 @@ const state = {
   rawMode: false,
   /** @type {import("../lib/plan.js").Plan | null} */
   plan: null,
+  /** What `plan` was made from; the page goes back to it when a new list cannot be made. */
+  planned: { sources: /** @type {import("./collect.js").Source[]} */ ([]), cp949: false },
   /** @type {AbortController | null} */
   build: null,
   /** Counts "비우기": reading that started before the last one is dropped. */
   epoch: 0,
   /** Counts refreshes: an older one that finishes late does not overwrite a newer plan. */
   refreshId: 0,
-  /** @type {Promise<void> | null} the refresh in progress; a download waits for it */
+  /** @type {Promise<boolean> | null} the refresh in progress (see refresh); a download waits for it */
   refreshing: null,
   /** Counts messages shown, so a late "stopped" note does not hide a newer one. */
   messageCount: 0,
@@ -129,7 +131,8 @@ async function addSources(read) {
   if (epoch !== state.epoch) {
     return;
   }
-  state.sources.push(...sources);
+  // A new array: state.planned keeps the one before.
+  state.sources = [...state.sources, ...sources];
   showMessages(sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`));
   await refresh();
   if (epoch === state.epoch) {
@@ -154,6 +157,11 @@ function scrollBehavior() {
   return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
+/**
+ * Makes the list again from what was put in. When that fails, the page goes back to the list it showed, with its files
+ * and its CP949 option, and says so: 받기 then gives what is on screen.
+ * @returns {Promise<boolean>} false when the list could not be made
+ */
 function refresh() {
   const refreshId = ++state.refreshId;
   // Whatever archive was being made is for the old list.
@@ -172,11 +180,23 @@ function refresh() {
       }
     }
     if (refreshId !== state.refreshId) {
-      return;
+      return true;
     }
-    state.plan = makePlan(combineSources(state.sources), { cp949: state.cp949, replaceNonCp949 });
+    const { plan, planned } = state;
+    try {
+      state.plan = makePlan(combineSources(state.sources), { cp949: state.cp949, replaceNonCp949 });
+      render();
+    } catch (error) {
+      console.error(error);
+      Object.assign(state, planned, { plan });
+      ui.cp949.checked = state.cp949;
+      showMessages(["목록을 만들지 못해서 방금 파일을 넣거나 옵션을 바꾼 것을 취소했어요. 파일을 나눠서 넣어 보고, 그래도 안 되면 페이지를 새로 고쳐 주세요."]);
+      render();
+      return false;
+    }
+    state.planned = { sources: state.sources, cp949: state.cp949 };
     state.archives.clear();
-    render();
+    return true;
   })();
   state.refreshing = refreshing;
   void refreshing.finally(() => {
@@ -214,22 +234,22 @@ async function downloadArchives() {
   const epoch = state.epoch;
   ui.download.disabled = true;
   ui.download.setAttribute("aria-busy", "true");
-  // A list or option that just changed may still be loading (the CP949 table); the download is for the new one,
-  // and nothing is downloaded if the list was cleared meanwhile.
-  while (state.refreshing) {
-    await state.refreshing;
-  }
-  const plan = state.plan;
-  if (epoch !== state.epoch || !plan || plan.entries.length === 0) {
-    ui.download.disabled = !plan || plan.entries.length === 0;
-    ui.download.removeAttribute("aria-busy");
-    return;
-  }
   const build = new AbortController();
-  state.build = build;
-  const messageCount = state.messageCount;
+  let messageCount = state.messageCount;
   const notes = [];
   try {
+    // A list or option that just changed may still be loading (the CP949 table); the download is for the new one,
+    // and nothing is downloaded if that one could not be made or the list was cleared meanwhile.
+    let made = true;
+    while (state.refreshing) {
+      made = await state.refreshing;
+    }
+    const plan = state.plan;
+    if (!made || epoch !== state.epoch || !plan || plan.entries.length === 0) {
+      return;
+    }
+    state.build = build;
+    messageCount = state.messageCount;
     const archive = await buildArchive(plan, "utf8", build.signal);
     // A list changed while the archive was being made gets no download of the old one.
     build.signal.throwIfAborted();

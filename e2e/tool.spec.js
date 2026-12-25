@@ -510,3 +510,96 @@ test("pressing 받기 while the CP949 table loads, then 비우기, downloads not
   expect(downloads).toBe(0);
   await expect(page.locator("#result")).toBeHidden();
 });
+
+/**
+ * Loads the page again with a planner that fails for a file called "boom.txt", and for one called "no-cp949.txt" with
+ * the CP949 option; its list with an "undrawable.txt" cannot be drawn. (No real input is known that does this.)
+ * @param {import("@playwright/test").Page} page
+ */
+async function loadWithFailingPlanner(page) {
+  const planner = readFileSync(new URL("../src/lib/plan.js", import.meta.url), "utf8").replace("export function makePlan(", "function makeRealPlan(");
+  const failing = `
+export function makePlan(items, options) {
+  const has = (name) => items.some((item) => item.path.at(-1) === name);
+  if (has("boom.txt") || (options.cp949 && has("no-cp949.txt"))) throw new Error("no list");
+  const plan = makeRealPlan(items, options);
+  if (has("undrawable.txt")) plan.rows.at(-1).originalName = null;
+  return plan;
+}`;
+  await page.route("**/plan.js", (route) => route.fulfill({ contentType: "text/javascript", body: planner + failing }));
+  await page.goto("/");
+}
+const listFailed = "목록을 만들지 못해서 방금 파일을 넣거나 옵션을 바꾼 것을 취소했어요. 파일을 나눠서 넣어 보고, 그래도 안 되면 페이지를 새로 고쳐 주세요.";
+
+test("files the list cannot be made with are left out with a message; the list before and later files work", async ({ page }) => {
+  const thrown = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
+  await loadWithFailingPlanner(page);
+
+  // As the first thing put in.
+  await page.locator("#file-input").setInputFiles([file("boom.txt")]);
+  await expect(page.locator("#messages")).toHaveText(listFailed);
+  await expect(page.locator("#result")).toBeHidden();
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  await expect(page.locator("#messages")).toBeHidden();
+
+  // Added to a list: it stays as it was, 받기 gives what it shows, and the next file is added.
+  for (const name of ["boom.txt", "undrawable.txt"]) {
+    await page.locator("#file-input").setInputFiles([file("b.txt"), file(name)]);
+    await expect(page.locator("#messages")).toHaveText(listFailed);
+    await expect(page.locator("#summary")).toContainText("파일 1개");
+    expect((await tableRows(page)).map((row) => row[0])).toEqual(["a.txt"]);
+  }
+  expect(inspect((await download(page))["fixed-files.zip"]).entries.map((entry) => entry.name)).toEqual(["a.txt"]);
+  await page.locator("#file-input").setInputFiles([file("c.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 2개");
+  expect((await tableRows(page)).map((row) => row[0])).toEqual(["a.txt", "c.txt"]);
+
+  // The cause is on the console, once each time.
+  expect(errors).toHaveLength(3);
+  expect(errors[0]).toContain("no list");
+  expect(thrown).toEqual([]);
+  errors = [];
+});
+
+test("a CP949 option the list cannot be made with is switched off again; 받기 pressed meanwhile gives nothing", async ({ page }) => {
+  const thrown = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
+  await loadWithFailingPlanner(page);
+  let loadTable = () => {};
+  const pressed = new Promise((resolve) => {
+    loadTable = () => resolve(undefined);
+  });
+  await page.route("**/cp949.js", async (route) => {
+    await pressed;
+    await route.continue();
+  });
+  await page.locator("#file-input").setInputFiles([file("no-cp949.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item.suggestedFilename()));
+
+  const option = page.getByLabel("구형 Windows용(CP949) ZIP도 함께 받기");
+  const button = page.getByRole("button", { name: "정리된 파일 받기(ZIP)" });
+  await option.check();
+  // Pressed while the CP949 table still loads: the archives asked for cannot be made.
+  await button.click();
+  loadTable();
+  await expect(page.locator("#messages")).toHaveText(listFailed);
+  await expect(option).not.toBeChecked();
+  await expect(button).toBeEnabled();
+  await expect(button).not.toHaveAttribute("aria-busy", "true");
+  await page.waitForTimeout(500);
+  expect(downloads).toEqual([]);
+  await expect(page.locator("#messages")).toHaveText(listFailed);
+
+  // Without the option everything is as before.
+  await button.click();
+  await expect(page.locator("#messages")).toContainText("fixed-files.zip을 받았어요");
+  await expect.poll(() => downloads).toEqual(["fixed-files.zip"]);
+
+  expect(errors).toEqual([expect.stringContaining("no list")]);
+  expect(thrown).toEqual([]);
+  errors = [];
+});
