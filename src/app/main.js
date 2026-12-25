@@ -334,8 +334,12 @@ async function downloadOne(row) {
   }
   try {
     saveBlob(await entryData(row.entry), row.fixedName);
-  } catch {
-    showMessages([`${row.fixedName}: 이 압축 방식은 브라우저에서 풀 수 없어요. ZIP으로 받아 주세요.`]);
+  } catch (error) {
+    const reason =
+      error instanceof ZipReadFileError
+        ? "넣은 ZIP에서 꺼내지 못했어요. ZIP이 넣은 뒤에 바뀌었거나 옮겨졌거나, 손상됐을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요."
+        : "이 압축 방식은 브라우저에서 풀 수 없어요. ZIP으로 받아 주세요.";
+    showMessages([`${row.fixedName}: ${reason}`]);
   }
 }
 

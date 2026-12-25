@@ -293,6 +293,31 @@ test("a deflated entry of a dropped ZIP can be downloaded on its own", async ({ 
   expect(readFileSync(await item.path(), "utf8")).toBe(text);
 });
 
+test("an entry that cannot be taken out of a dropped ZIP says why", async ({ page }) => {
+  const { deflateRawSync, crc32 } = await import("node:zlib");
+  const data = Buffer.from("deflated ".repeat(100));
+  const deflated = deflateRawSync(data);
+  const entry = (name, method, bytes) => ({ name: Buffer.from(name), method, data: bytes, crc: crc32(data) >>> 0, uncompressedSize: data.length });
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-entry-"));
+  try {
+    const zip = join(root, "a.zip");
+    writeFileSync(zip, buildRawZip([entry("bzip2.txt", 12, deflated), entry("damaged.txt", 8, Buffer.alloc(deflated.length, 0xff)), entry("notes.txt", 8, deflated)]));
+    await page.locator("#file-input").setInputFiles(zip);
+    await page.getByRole("button", { name: "파일 그대로 받기 (메일 첨부에는 비추천)" }).click();
+    const unreadable = "넣은 ZIP에서 꺼내지 못했어요. ZIP이 넣은 뒤에 바뀌었거나 옮겨졌거나, 손상됐을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요.";
+
+    await page.getByRole("button", { name: "bzip2.txt 그대로 받기" }).click();
+    await expect(page.locator("#messages")).toHaveText("bzip2.txt: 이 압축 방식은 브라우저에서 풀 수 없어요. ZIP으로 받아 주세요.");
+    await page.getByRole("button", { name: "damaged.txt 그대로 받기" }).click();
+    await expect(page.locator("#messages")).toHaveText(`damaged.txt: ${unreadable}`);
+    rmSync(zip);
+    await page.getByRole("button", { name: "notes.txt 그대로 받기" }).click();
+    await expect(page.locator("#messages")).toHaveText(`notes.txt: ${unreadable}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("clearing empties the table", async ({ page }) => {
   await page.locator("#file-input").setInputFiles([file("a.txt")]);
   await expect(page.locator("#result")).toBeVisible();

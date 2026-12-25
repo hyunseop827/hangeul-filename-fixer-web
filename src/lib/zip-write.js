@@ -59,7 +59,7 @@ const staleExtraFields = new Set([0x0001, 0x7075, 0x6375]);
  * @property {(progress: { doneBytes: number, totalBytes: number }) => void} [onProgress]  while CRCs are computed
  */
 
-/** A file could not be read while the archive was made (moved, changed or locked after it was added). */
+/** A file or an entry of a dropped ZIP could not be read (moved, changed or locked since it was added, or damaged). */
 export class ZipReadFileError extends Error {
   /** @param {string} name @param {unknown} cause */
   constructor(name, cause) {

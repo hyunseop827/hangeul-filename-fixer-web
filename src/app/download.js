@@ -1,4 +1,5 @@
 // Handing files to the browser's download, and taking single files back out of a dropped ZIP.
+import { ZipReadFileError } from "../lib/zip-write.js";
 
 /**
  * @param {Blob} blob @param {string} name
@@ -18,7 +19,8 @@ export function saveBlob(blob, name) {
 
 /**
  * The data of one entry as a file of its own: a new file is itself; an entry of a dropped ZIP is sliced out, and
- * inflated when it was deflated.
+ * inflated when it was deflated. Only inflating reads the ZIP: when that fails, the ZIP was moved or changed after it
+ * was added, or is damaged (ZipReadFileError). Any other error is a compression this browser cannot undo.
  * @param {import("../lib/zip-write.js").ZipEntry} entry
  * @returns {Promise<Blob>}
  */
@@ -35,7 +37,12 @@ export async function entryData(entry) {
     return compressed;
   }
   if (raw.method === 8 && typeof DecompressionStream === "function") {
-    return new Response(compressed.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
+    const inflated = compressed.stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    try {
+      return await new Response(inflated).blob();
+    } catch (error) {
+      throw new ZipReadFileError(entry.name, error);
+    }
   }
   throw new Error("unsupported-method");
 }
