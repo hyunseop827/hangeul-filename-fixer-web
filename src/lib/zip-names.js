@@ -22,7 +22,8 @@ const cp437High =
 
 const hangul = /[가-힣\u1100-\u11ffㄱ-ㆎ]/;
 const hangulSyllable = /[가-힣]/;
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+// ignoreBOM: a name that begins with U+FEFF keeps it, so the naming rules remove it and say so, as for a plain file.
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
  * @typedef {"utf8-flag" | "unicode-path" | "ascii" | "utf8" | "cp949" | "cp437"} NameEncoding
@@ -54,8 +55,14 @@ export function decodeEntryPath(bytes, flags, extra, { ambiguous = "guess", back
   /** @type {SegmentInfo[]} */
   const pathInfo = [];
   const segments = name.split(separator).filter((segment) => segment !== "" && segment !== "." && segment !== "..");
-  repairSegments(segments).forEach((repaired, index) => {
-    path.push(repaired.name);
+  // The mark of UTF-8, one U+FEFF at the very start of the name, is in none of the code pages a name gets garbled
+  // through: with it neither the whole path nor its first segment would be found garbled. So the path is repaired
+  // without the mark and gets it back. (A name that begins with the mark has it in front of its first segment, and
+  // that segment is never left out above.) A U+FEFF further in, behind "./" for one, is a character of the name and
+  // is not set aside.
+  const mark = name.startsWith("\ufeff") ? "\ufeff" : "";
+  repairSegments(mark ? [segments[0].slice(1), ...segments.slice(1)] : segments).forEach((repaired, index) => {
+    path.push(index === 0 ? mark + repaired.name : repaired.name);
     pathInfo.push({ encoding: isAscii(segments[index]) ? "ascii" : encoding, repaired: repaired.how });
   });
 
@@ -149,10 +156,11 @@ function decodeBytes(bytes, flags, extra, ambiguous) {
 /**
  * True when every non-ASCII character sits next to an ASCII letter, as accented letters do in words ("café",
  * "naïve"). CP949 Hangul misread as UTF-8 gives runs of Latin letters with nothing around them ("ĸó.PNG").
+ * A U+FEFF in front is the mark of UTF-8, not a letter of a word, and is left out.
  * @param {string} text
  */
 function looksLikeLatinWords(text) {
-  const characters = [...text];
+  const characters = [...text.replace(/^\ufeff/, "")];
   const isAsciiLetter = (character) => character !== undefined && /^[A-Za-z]$/.test(character);
   return characters.every(
     (character, index) => character.charCodeAt(0) < 0x80 || isAsciiLetter(characters[index - 1]) || isAsciiLetter(characters[index + 1])

@@ -1,17 +1,19 @@
 // Regression tests for what the reviews found (the first: correctness, Windows, macOS). Each test names its finding.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateRawSync, crc32 as zlibCrc32 } from "node:zlib";
 import { inspectZip } from "../scripts/zip-inspect.mjs";
+import { captureDrop, combineSources, sourcesFromInput } from "../src/app/collect.js";
 import { decodeCp949, encodeCp949, replaceNonCp949 } from "../src/lib/cp949.js";
 import { comparisonKey, makePlan, windowsFolderPathWarningLength, windowsPathWarningLength } from "../src/lib/plan.js";
 import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
 import { readZip } from "../src/lib/zip-read.js";
 import { createZip } from "../src/lib/zip-write.js";
-import { buildRawZip } from "./rawzip.js";
+import { buildRawZip, unicodePathExtra } from "./rawzip.js";
 import { decomposed, withTemporaryFolder } from "./support.js";
 import { hasCommand } from "./tools.js";
 
@@ -511,5 +513,178 @@ describe("fourth review", () => {
       assert.equal(rows[0].originalName, "자료");
       assert.ok(!rows[0].reasons.some((reason) => reason.code === "jamo"));
     }
+  });
+});
+
+describe("fifth review", () => {
+  const many = 130_000;
+
+  test("a ZIP with 130,000 entries is taken like a small one, alone and next to other files", () => {
+    const ascii = { encoding: "ascii", repaired: null };
+    const entries = Array.from({ length: many }, (_, index) => ({ path: ["photos", `${index}.jpg`], pathInfo: [ascii, ascii], raw: { crc32: index } }));
+    const zip = { kind: "zip", name: "사진첩.zip", size: 1, lastModified: 0, items: entries };
+    assert.deepEqual(combineSources(/** @type {any[]} */ ([zip])), entries);
+
+    const memo = { path: ["메모.txt"], blob: new Blob(["x"]), size: 1, lastModified: 0 };
+    const inFolder = entries.map((entry) => ({ ...entry, path: ["사진첩", ...entry.path], pathInfo: [null, ...entry.pathInfo] }));
+    assert.deepEqual(combineSources(/** @type {any[]} */ ([{ kind: "files", items: [memo] }, zip])), [memo, ...inFolder]);
+  });
+
+  test("130,000 files dropped at once, which the browser lists only as files, are all taken", async () => {
+    const files = Array.from({ length: many }, (_, index) => new File([], `${index}.txt`, { lastModified: 0 }));
+    // A drop without `items`: captureDrop then goes by `files`.
+    const sources = await captureDrop(/** @type {any} */ ({ files }))();
+    assert.deepEqual(sources.map((source) => source.kind), ["files"]);
+    const [{ items }] = /** @type {any[]} */ (sources);
+    assert.deepEqual(items.map((item) => item.blob), files);
+    assert.deepEqual(items.at(-1), { path: [`${many - 1}.txt`], blob: files.at(-1), size: 0, lastModified: 0 });
+  });
+
+  test("when the page cannot load its ZIP reader, the note says so and the ZIP is left out", async () => {
+    await withTemporaryFolder(async (folder) => {
+      // The page as a browser has it when the request for zip-read.js fails: every module but that one.
+      cpSync(fileURLToPath(new URL("../src", import.meta.url)), join(folder, "src"), { recursive: true });
+      rmSync(join(folder, "src", "lib", "zip-read.js"));
+      // Outside the checkout, Node has to be told that these .js files are modules.
+      writeFileSync(join(folder, "package.json"), JSON.stringify({ type: "module" }));
+      const page = await import(pathToFileURL(join(folder, "src", "app", "collect.js")).href);
+
+      const zip = new File([buildRawZip([{ name: utf8("안.txt"), data: utf8("x") }])], "과제.zip", { lastModified: 0 });
+      const memo = new File(["x"], "메모.txt", { lastModified: 0 });
+      const note = { kind: "error", name: "과제.zip", message: "ZIP을 여는 기능을 불러오지 못해 넣지 않았어요. 페이지를 새로 고친 뒤 다시 넣어 주세요." };
+      assert.deepEqual(await page.sourcesFromInput([zip, memo]), [{ kind: "files", items: [{ path: ["메모.txt"], blob: memo, size: 1, lastModified: 0 }] }, note]);
+      // Alone, it leaves nothing to show or download: no ZIP inside the new ZIP.
+      const alone = await page.sourcesFromInput([zip]);
+      assert.deepEqual(alone, [note]);
+      assert.deepEqual(page.combineSources(alone), []);
+    });
+  });
+
+  test("a ZIP that cannot be read still goes in as a file, with the note for what is wrong with it", async () => {
+    const good = buildRawZip([{ name: utf8("a.txt"), data: utf8("a") }]);
+    const end = good.length - 22;
+    const damagedDirectory = good.slice();
+    damagedDirectory[new DataView(good.buffer).getUint32(end + 16, true)] ^= 0xff;
+    const secondDisk = good.slice();
+    secondDisk[end + 4] = 1;
+
+    const notes = [
+      [utf8("not a zip"), "ZIP으로 읽을 수 없어 파일 그대로 넣었습니다."],
+      [damagedDirectory, "손상된 ZIP이라 안을 읽지 못해 파일 그대로 넣었습니다."],
+      [secondDisk, "여러 조각으로 나뉜 ZIP은 열 수 없어 파일 그대로 넣었습니다."]
+    ];
+    for (const [bytes, message] of notes) {
+      const file = new File([bytes], "과제.zip", { lastModified: 0 });
+      assert.deepEqual(await sourcesFromInput([file]), [
+        { kind: "files", items: [{ path: ["과제.zip"], blob: file, size: file.size, lastModified: 0 }] },
+        { kind: "error", name: "과제.zip", message }
+      ]);
+    }
+  });
+
+  test("a time before 1970 is read as it is, and the folder made for the file gets the earliest DOS date", async () => {
+    // 1969-01-01 00:00:00 UTC. Zip tools write a time before 1970 as a negative number of seconds.
+    const seconds = -31_536_000;
+    const timestamp = Buffer.alloc(9);
+    timestamp.writeUInt16LE(0x5455, 0);
+    timestamp.writeUInt16LE(5, 2);
+    timestamp.writeUInt8(1, 4);
+    timestamp.writeInt32LE(seconds, 5);
+    const unix = Buffer.alloc(12);
+    unix.writeUInt16LE(0x5855, 0);
+    unix.writeUInt16LE(8, 2);
+    unix.writeInt32LE(seconds - 60, 4); // access time
+    unix.writeInt32LE(seconds, 8); // modification time
+
+    for (const field of [timestamp, unix]) {
+      const archive = buildRawZip([{ name: utf8("old/a.txt"), versionMadeBy: unixHost, extra: new Uint8Array(field), data: utf8("a") }]);
+      const items = await readZip(new Blob([archive]));
+      assert.equal(items[0].lastModified, seconds * 1000);
+
+      // "old" has no entry of its own and takes the file's time. A DOS date cannot be earlier than 1980, and the
+      // writer gives a time before 1970 no 0x5455 field (tools disagree on its sign), so every tool reads 1980-01-01.
+      const written = await bytesOf(await createZip(makePlan(items).entries));
+      const result = inspectZip(written);
+      assert.deepEqual(result.errors, []);
+      const [folder, file] = result.entries;
+      assert.deepEqual([folder.name, file.name], ["old/", "old/a.txt"]);
+      assert.deepEqual(folder.dosTime, { year: 1980, month: 1, day: 1, hour: 0, minute: 0, second: 0 });
+      assert.equal(folder.unixTime, null);
+      // The file is copied with its own fields, and the inspector reads them as readZip does.
+      assert.equal(file.unixTime, field === timestamp ? seconds : null);
+
+      // Dropped again, the written ZIP gives the same times and the same bytes.
+      const again = await readZip(new Blob([written]));
+      assert.deepEqual(again.map((item) => item.lastModified), [new Date(1980, 0, 1).getTime(), seconds * 1000]);
+      assert.deepEqual(await bytesOf(await createZip(makePlan(again).entries)), written);
+    }
+  });
+
+  test("a byte order mark at the start of a name in a ZIP is read, and removed with a reason as in a file's name", async () => {
+    const name = "\ufeffa.txt";
+    const archive = buildRawZip([{ name: utf8(name), flags: 0x800, data: utf8("x") }]);
+    assert.equal(inspectZip(archive).entries[0].name, name, "the inspector reports the name as it is stored");
+
+    const items = await readZip(new Blob([archive]));
+    assert.deepEqual(items[0].path, [name]);
+    const rowOf = (plan) => [plan.rows[0].originalName, plan.rows[0].fixedName, plan.rows[0].reasons];
+    assert.deepEqual(rowOf(makePlan(items)), [name, "a.txt", [{ code: "leading-space" }]]);
+    assert.deepEqual(rowOf(makePlan(items)), rowOf(makePlan([{ path: [name], blob: new Blob(["x"]) }])));
+
+    // The same decoder reads the Unicode Path field and puts garbled names back.
+    const stored = utf8("stored.txt");
+    assert.deepEqual(decodeEntryPath(stored, 0, unicodePathExtra(stored, "\ufeff한글.txt")).path, ["\ufeff한글.txt"]);
+    assert.deepEqual(repairGarbledName(decodeCp437(utf8("\ufeff한글.txt"))), { name: "\ufeff한글.txt", how: "cp437-utf8" });
+
+    // These bytes are valid CP949 as well. The guess from the look of the name stays UTF-8: the mark is not a letter.
+    assert.deepEqual(decodeEntryPath(utf8("\ufeffécole.txt"), 0, new Uint8Array(0)).path, ["\ufeffécole.txt"]);
+
+    // A garbled path behind the mark is put back as it is without the mark, folder and file together.
+    const garbled = decodeCp437(cp949("과제/캡처.PNG"));
+    const repaired = { encoding: "utf8-flag", repaired: "cp437-cp949" };
+    const behindMark = decodeEntryPath(utf8(`\ufeff${garbled}`), 0x800, new Uint8Array(0));
+    assert.deepEqual([behindMark.path, behindMark.pathInfo], [["\ufeff과제", "캡처.PNG"], [repaired, repaired]]);
+    assert.deepEqual(decodeEntryPath(utf8(garbled), 0x800, new Uint8Array(0)).path, ["과제", "캡처.PNG"]);
+
+    // Only the first U+FEFF is the mark. A second one is a character of the name, and with it nothing is found garbled.
+    const twice = decodeEntryPath(utf8(`\ufeff\ufeff${garbled}`), 0x800, new Uint8Array(0));
+    assert.deepEqual([twice.path, twice.pathInfo.map((info) => info.repaired)], [`\ufeff\ufeff${garbled}`.split("/"), [null, null]]);
+
+    // So is a U+FEFF that does not begin the name, also where what stands in front of it is left out of the path.
+    for (const front of ["./", "/", "../"]) {
+      const further = decodeEntryPath(utf8(`${front}\ufeff${garbled}`), 0x800, new Uint8Array(0));
+      assert.deepEqual([further.path, further.pathInfo.map((info) => info.repaired)], [`\ufeff${garbled}`.split("/"), [null, null]]);
+    }
+  });
+
+  test("zip-inspect started through a symbolic link checks the file, as when started by its own path", async () => {
+    await withTemporaryFolder(async (folder) => {
+      const script = fileURLToPath(new URL("../scripts/zip-inspect.mjs", import.meta.url));
+      const link = join(folder, "inspect.mjs");
+      symlinkSync(script, link);
+      const good = join(folder, "good.zip");
+      writeFileSync(good, await bytesOf(await createZip([{ name: "a.txt", blob: new Blob(["a"]), lastModified: 0 }])));
+      const bad = join(folder, "bad.zip");
+      writeFileSync(bad, "not a ZIP, only some text that is longer than an end record");
+
+      const run = (...args) => spawnSync(process.execPath, args, { encoding: "utf8" });
+      for (const [file, status, output] of [[good, 0, /^OK: 1 entries$/m], [bad, 1, /^FAILED:$/m]]) {
+        const direct = run(script, file);
+        assert.equal(direct.status, status, direct.stderr);
+        assert.match(direct.stdout, output);
+        const linked = run(link, file);
+        assert.deepEqual([linked.status, linked.stdout, linked.stderr], [direct.status, direct.stdout, direct.stderr]);
+      }
+
+      // Imported, it checks nothing: by a script and by -e that are given the bad ZIP (after -e the ZIP's path is in
+      // process.argv[1], where a script's path would be), and by -e alone, where node has no script path at all.
+      const importIt = `await import(${JSON.stringify(pathToFileURL(link).href)}); console.log("imported");`;
+      const importer = join(folder, "importer.mjs");
+      writeFileSync(importer, importIt);
+      const byEval = ["--input-type=module", "-e", importIt];
+      for (const imported of [run(importer, bad), run(...byEval, bad), run(...byEval)]) {
+        assert.deepEqual([imported.status, imported.stdout, imported.stderr], [0, "imported\n", ""]);
+      }
+    });
   });
 });

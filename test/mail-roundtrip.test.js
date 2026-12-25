@@ -2,7 +2,7 @@
 // a received message and judges it, and that a run without --send touches no network at all.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -207,5 +207,15 @@ describe("running the script", () => {
     const run = runScript("--sned");
     assert.equal(run.status, 2);
     assert.match(run.stderr, /unknown option --sned/);
+  });
+
+  test("started through a symbolic link it runs as when started by its own path", async () => {
+    await withTemporaryFolder((folder) => {
+      const link = join(folder, "mail.mjs");
+      symlinkSync(join(root, "scripts", "mail-roundtrip.mjs"), link);
+      const direct = runScript("--sned");
+      const linked = spawnSync(process.execPath, ["--import", noNetwork, link, "--sned"], { cwd: root, encoding: "utf8" });
+      assert.deepEqual([linked.status, linked.stdout, linked.stderr], [2, direct.stdout, direct.stderr]);
+    });
   });
 });

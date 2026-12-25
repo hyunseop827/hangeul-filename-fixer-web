@@ -5,6 +5,10 @@
 //   SITE_URL=https://example.kr npm run build
 //   DIST_DIR=some/folder npm run build  # elsewhere (the tests build into a temporary folder)
 //
+// The output folder is replaced whole. So the build only takes a folder that does not exist yet, is empty, or holds an
+// earlier build (it has assets/js/lib/naming.js), and never the repository, a folder that contains it, or a folder
+// inside src/ or site/. With anything else it stops before it deletes a file.
+//
 // - site/pages/**/*.html are page bodies. Each starts with a JSON block between "---" lines and is wrapped in the
 //   layout below. site/pages/index.html becomes /, site/pages/why.html (or why/index.html) becomes /why/; two files
 //   for one address fail the build. Metadata: title, description, type ("tool", "article" or "page"), nav (short
@@ -29,8 +33,8 @@
 //   parallel. There is no web font: Korean system fonts render at once, and a Korean web font delayed the first
 //   paint by seconds on a phone.
 // - Internal links are checked; a link to a file that does not exist fails the build.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -38,7 +42,7 @@ const site = join(root, "site");
 /** @type {{ name: string, url: string, indexable: boolean, author: { name: string, url: string }, email: string, articles: string[], footer: string[] }} */
 const config = JSON.parse(readFileSync(join(site, "site.json"), "utf8"));
 const indexable = indexSetting(process.env.INDEXABLE, config.indexable);
-const dist = resolve(root, process.env.DIST_DIR || "dist");
+const dist = outputFolder(process.env.DIST_DIR || "dist");
 const siteUrl = siteOrigin(process.env.SITE_URL || config.url);
 // A typo here would send every question nowhere (or add a cc, through "?cc="), so the build stops on anything that
 // is not a plain address.
@@ -381,6 +385,59 @@ function siteOrigin(address) {
     throw new Error(`The site address must start with https:// (got ${address})`);
   }
   return url.origin;
+}
+
+/**
+ * The folder the site is built into: dist/, or DIST_DIR (from the repository when it is not an absolute path). The
+ * build deletes that folder before it writes, so a folder that is not its to delete stops the build here (see the
+ * rule at the top of this file).
+ * @param {string} setting
+ */
+function outputFolder(setting) {
+  const folder = resolve(root, setting);
+  /** @param {string} why */
+  const refusal = (why) =>
+    new Error(`Not building into ${folder}: ${why}. The build deletes its output folder first, so it takes only a folder that is new, empty or an earlier build (DIST_DIR chooses another one).`);
+
+  // Real paths: a symbolic link or another spelling of a path does not hide where the folder is.
+  const target = realPath(folder);
+  const repository = realPath(root);
+  if (isWithin(target, repository)) {
+    throw refusal(target === repository ? "it is the repository itself" : "it contains the repository");
+  }
+  if (isWithin(join(repository, "src"), target) || isWithin(join(repository, "site"), target)) {
+    throw refusal("it is inside src/ or site/, which the build reads");
+  }
+  if (!existsSync(folder)) {
+    return folder;
+  }
+  if (!statSync(folder).isDirectory()) {
+    throw refusal("it is not a folder");
+  }
+  // src/lib is the first thing a build copies, so a build that failed later is recognized as well. A build that
+  // stopped before that, while it deleted the earlier build or just after, is not: hence the hint in the message.
+  const names = readdirSync(folder);
+  if (names.length > 0 && !existsSync(join(folder, "assets", "js", "lib", "naming.js"))) {
+    const shown = `${names.slice(0, 3).join(", ")}${names.length > 3 ? ", ..." : ""}`;
+    throw refusal(`it has content that is not an earlier build of this site (${shown}); if an interrupted build left it, delete the folder yourself`);
+  }
+  return folder;
+}
+
+/** The path with symbolic links followed, as far as it exists. @param {string} path @returns {string} */
+function realPath(path) {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realPath(parent), basename(path));
+  }
+}
+
+/** True when `path` is `folder` or inside it. @param {string} folder @param {string} path */
+function isWithin(folder, path) {
+  const steps = relative(folder, path);
+  return steps !== ".." && !steps.startsWith(`..${sep}`) && !isAbsolute(steps);
 }
 
 /** A link, marked as the current page where it is one. @param {string} path @param {string} text @param {string} current */

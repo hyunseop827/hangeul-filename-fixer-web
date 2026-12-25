@@ -19,12 +19,13 @@
 // - every path segment is a valid Windows name (no < > : " / \ | ? * or control characters, no device name, no
 //   trailing dot or space), folders end with "/", no two paths are the same for Windows (letter case ignored), and
 //   no path is absolute or climbs with "..".
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { crc32, inflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { decodeCp949 } from "../src/lib/cp949.js";
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+// ignoreBOM: a name that begins with U+FEFF is reported with it.
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const deviceNames = new Set(["CON", "PRN", "AUX", "NUL"]);
 for (const suffix of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "\u00b9", "\u00b2", "\u00b3"]) {
   deviceNames.add(`COM${suffix}`);
@@ -42,7 +43,7 @@ for (const suffix of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "\u00b9", "\u
  * @property {number} uncompressedSize
  * @property {number} crc32
  * @property {{ year: number, month: number, day: number, hour: number, minute: number, second: number }} dosTime
- * @property {number | null} unixTime  seconds, from the "UT" extra field
+ * @property {number | null} unixTime  seconds, from the "UT" extra field (signed: negative before 1970)
  * @property {number} versionMadeBy
  * @property {number} externalAttributes
  * @property {boolean} zip64
@@ -246,7 +247,7 @@ export function inspectZip(bytes, { encoding = "utf8" } = {}) {
         minute: (time >> 5) & 0x3f,
         second: (time & 0x1f) * 2
       },
-      unixTime: timestamp && timestamp.length >= 5 && timestamp[0] & 1 ? new DataView(timestamp.buffer, timestamp.byteOffset + 1, 4).getUint32(0, true) : null,
+      unixTime: timestamp && timestamp.length >= 5 && timestamp[0] & 1 ? new DataView(timestamp.buffer, timestamp.byteOffset + 1, 4).getInt32(0, true) : null,
       versionMadeBy,
       externalAttributes,
       zip64: entryZip64,
@@ -328,7 +329,16 @@ function equalBytes(a, b) {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+/** True when node was started with this file, by its own path or through a symbolic link. */
+function startedAsScript() {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false; // imported where node has no script file (-e, the REPL)
+  }
+}
+
+if (startedAsScript()) {
   const args = process.argv.slice(2);
   const file = args.find((arg) => !arg.startsWith("--"));
   if (!file) {

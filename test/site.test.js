@@ -2,7 +2,7 @@
 // their two ad slots and the way back to the tool; sitemap.xml and robots.txt list the right pages.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -193,5 +193,88 @@ describe("keeping the site out of search engines", () => {
     for (const value of ["TRUE", "1", "yes", " true"]) {
       await assert.rejects(withTemporaryFolder((out) => build(out, { INDEXABLE: value })), undefined, value);
     }
+  });
+});
+
+describe("the folder the site is built into", () => {
+  /** What a build that stopped wrote to stderr; a build that ran fails the test. @param {() => unknown} run */
+  const refusal = (run) => {
+    try {
+      run();
+    } catch (error) {
+      return String(/** @type {{ stderr?: unknown }} */ (error).stderr);
+    }
+    return assert.fail("the build ran");
+  };
+
+  test("the repository, a folder that contains it and a folder inside src/ or site/ are refused, and nothing is deleted", async () => {
+    await withTemporaryFolder((folder) => {
+      // A copy of what the build needs, with a folder around it: a build that deleted its target after all could
+      // only delete this copy.
+      const copy = join(folder, "around", "repository");
+      mkdirSync(join(copy, "scripts"), { recursive: true });
+      copyFileSync(join(root, "scripts", "build.mjs"), join(copy, "scripts", "build.mjs"));
+      for (const name of ["site", "src"]) {
+        cpSync(join(root, name), join(copy, name), { recursive: true });
+      }
+      writeFileSync(join(folder, "around", "keep.txt"), "keep");
+      const link = join(folder, "link");
+      symlinkSync(copy, link, "junction");
+      /** @param {string} out */
+      const buildCopy = (out) => execFileSync("node", [join(copy, "scripts", "build.mjs")], { env: { ...process.env, DIST_DIR: out }, stdio: "pipe" });
+      const everything = () => readdirSync(join(folder, "around"), { recursive: true }).sort();
+      const before = everything();
+
+      for (const [out, why] of [
+        [".", "it is the repository itself"],
+        [copy, "it is the repository itself"],
+        [link, "it is the repository itself"],
+        ["..", "it contains the repository"],
+        ["src", "it is inside src/ or site/"],
+        ["site/pages/out", "it is inside src/ or site/"],
+        [join(link, "src", "out"), "it is inside src/ or site/"]
+      ]) {
+        const message = refusal(() => buildCopy(out));
+        assert.match(message, /^Error: Not building into /m, out);
+        assert.ok(message.includes(why), `${out}: ${message}`);
+        assert.deepEqual(everything(), before, out);
+      }
+
+      // The default folder: a first build, and a build over it.
+      assert.match(String(buildCopy("")), /^Built \d+ page\(s\) into dist\/ /);
+      writeFileSync(join(copy, "dist", "stale.html"), "stale");
+      assert.match(String(buildCopy("")), /^Built \d+ page\(s\) into dist\/ /);
+      assert.equal(existsSync(join(copy, "dist", "stale.html")), false);
+    });
+  });
+
+  test("a folder with content of its own is refused; a new folder, an empty one and an earlier build are built into", async () => {
+    await withTemporaryFolder((folder) => {
+      const own = join(folder, "own");
+      mkdirSync(own);
+      writeFileSync(join(own, "keep.txt"), "keep");
+      assert.match(refusal(() => build(own, {})), /it has content that is not an earlier build of this site \(keep\.txt\)/);
+      assert.equal(readFileSync(join(own, "keep.txt"), "utf8"), "keep");
+      assert.match(refusal(() => build(join(own, "keep.txt"), {})), /it is not a folder/);
+      assert.equal(readFileSync(join(own, "keep.txt"), "utf8"), "keep");
+
+      // What a build leaves when it stops in its first moments is not recognized: the message says what to do.
+      const left = join(folder, "left");
+      mkdirSync(join(left, "assets", "js"), { recursive: true });
+      assert.match(refusal(() => build(left, {})), /\(assets\); if an interrupted build left it, delete the folder yourself\. The build deletes/);
+      assert.ok(existsSync(join(left, "assets", "js")));
+
+      const fresh = join(folder, "some", "folder");
+      build(fresh, {});
+      assert.ok(existsSync(join(fresh, "index.html")));
+      writeFileSync(join(fresh, "stale.html"), "stale");
+      build(fresh, {});
+      assert.equal(existsSync(join(fresh, "stale.html")), false, "an earlier build is replaced whole");
+
+      const empty = join(folder, "empty");
+      mkdirSync(empty);
+      build(empty, {});
+      assert.ok(existsSync(join(empty, "index.html")));
+    });
   });
 });
