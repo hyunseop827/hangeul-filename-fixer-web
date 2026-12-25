@@ -148,6 +148,10 @@ export function combineSources(sources) {
       const folder = content.length === 1 ? [] : [source.name.replace(zipName, "") || source.name];
       // One at a time: a ZIP can hold more entries than a single call takes as arguments.
       for (const item of source.items) {
+        // A file entry called "." or ".." has no name of its own (see decodeEntryPath): it would get the folder's.
+        if (item.path.length === 0 && !item.isDirectory) {
+          continue;
+        }
         items.push({ ...item, path: [...folder, ...item.path], pathInfo: item.pathInfo && [...folder.map(() => null), ...item.pathInfo] });
       }
       continue;

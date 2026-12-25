@@ -703,4 +703,12 @@ describe("crafted ZIPs", () => {
     assert.deepEqual(errors, []);
     assert.deepEqual([entries.length, entries.at(-1).name], [257, "a/과제.hwp"]);
   });
+
+  test('a file entry called "." or ".." has no name: it is left out, whether the ZIP comes alone or next to other files', async () => {
+    // "./" is no such file: some tools write it for the folder all the others are in.
+    const entries = [".", "..", "a.txt", "./"].map((name) => ({ name: utf8(name), data: name.endsWith("/") ? undefined : utf8("x") }));
+    const zip = new File([buildRawZip(entries)], "과제.zip");
+    assert.deepEqual((await planOf(zip)).rows.map((row) => row.fixedPath), ["a.txt"]);
+    assert.deepEqual((await planOf(zip, new File(["x"], "memo.txt"))).rows.map((row) => row.fixedPath), ["memo.txt", "과제", "과제/a.txt"]);
+  });
 });
