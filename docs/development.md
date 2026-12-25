@@ -23,7 +23,7 @@ src/lib/        규칙과 ZIP (브라우저와 Node 공용, 의존성 없음)
   crc32.js        CRC-32 (slicing-by-8, 스트리밍)
 src/app/        도구 화면 (드롭 수집, 표, 다운로드), 모든 페이지의 화면 테마 메뉴(theme.js)
 site/           페이지(site/pages), 스타일, 정적 파일(_headers, og.jpg), 사이트 설정(site.json), 메일 표 데이터
-scripts/        빌드, 로컬 서버, ZIP 검사기, Swift 대조, CP949 표·OG 이미지 생성
+scripts/        빌드, 로컬 서버, ZIP 검사기, CP949 표·OG 이미지 생성
 test/           단위·ZIP 바이트·사이트 테스트 (node:test)
 e2e/            브라우저 테스트 (Playwright)
 docs/           규칙, 개발·테스트, 배포, 사람이 직접 하는 확인, 후속 작업, README 그림(images/, 첫 화면이 바뀌면 다시 찍기)
@@ -71,12 +71,6 @@ npm run test:e2e
 
 ```bash
 npm run test:e2e:workers
-```
-
-**Swift 대조** — macOS 앱의 `Naming.swift`를 직접 컴파일해 38만여 개 이름을 JavaScript 결과와 비교합니다. macOS와 Xcode가 필요하고, 앱 저장소를 GitHub에서 내려받으므로 git과 네트워크도 필요합니다(받아 둔 저장소를 쓰려면 `npm run test:swift-parity -- --repo 경로`).
-
-```bash
-npm run test:swift-parity
 ```
 
 **ZIP 검사기** — 아무 ZIP이나 이 사이트의 기준으로 검사합니다. CP949 ZIP은 `--cp949`, 전체 보고서는 `--json`. (`npm run inspect-zip -- 파일`은 저장소 폴더 기준 경로로 찾으니 절대 경로를 쓰세요.)

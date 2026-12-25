@@ -27,7 +27,7 @@ Windows 화면에서 이름이 그대로 보이는지와 브라우저로 Gmail �
 - 개발 의존성은 `@playwright/test`와 `wrangler` 둘이고 버전을 고정합니다.
 - 응답 헤더: CSP `default-src 'none'`, `script-src 'self'`, Trusted Types(`site/public/_headers`).
 - 빌드: Node 스크립트 `scripts/build.mjs`가 `site/`와 `src/`를 `dist/`로 만듭니다.
-- 테스트: `node:test` 단위 테스트, Playwright 브라우저 테스트, macOS 앱의 Swift 코드와 결과 대조.
+- 테스트: `node:test` 단위 테스트, Playwright 브라우저 테스트.
 - 배포: Cloudflare Workers 정적 자산. main에 push하면 `npm run check`(테스트 → 빌드)를 거쳐 배포됩니다.
 
 ## 로컬에서 실행
