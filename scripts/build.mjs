@@ -9,11 +9,11 @@
 // earlier build (it has assets/js/lib/naming.js), and never the repository, a folder that contains it, or a folder
 // inside src/ or site/. With anything else it stops before it deletes a file.
 //
-// - site/pages/**/*.html are page bodies. Each starts with a JSON block between "---" lines and is wrapped in the
-//   layout below. site/pages/index.html becomes /, site/pages/why.html (or why/index.html) becomes /why/; two files
-//   for one address fail the build. Metadata: title, description, type ("tool", "article" or "page"), nav (short
-//   name for menus), published and updated (YYYY-MM-DD), script (a module under src/), file (an output file name
-//   instead of /path/index.html, for 404.html), noindex.
+// - site/pages/*.html are page bodies. Each starts with a JSON block between "---" lines and is wrapped in the
+//   layout below. site/pages/index.html becomes /, site/pages/why.html becomes /why/; a page in a folder there stops
+//   the build. Metadata: title, description, type ("tool", "article" or "page"), nav (short name for menus),
+//   published and updated (YYYY-MM-DD), script (a module under src/), file (an output file name instead of
+//   /path/index.html, for 404.html; the build stops if two pages have the same), noindex.
 // - Articles get the article frame: ad slots above and below, the date, a box leading to the tool, other articles.
 //   A "page" gets the same column without those; the tool page is written whole.
 // - "<!-- mail-test-table -->" in a page is replaced by the table of site/data/mail-test.json,
@@ -87,9 +87,12 @@ cpSync(join(root, "src", "app"), join(dist, "assets", "js", "app"), { recursive:
 cpSync(join(site, "styles"), join(dist, "assets"), { recursive: true });
 cpSync(join(site, "public"), dist, { recursive: true });
 
-const pages = listFiles(join(site, "pages"))
-  .filter((file) => file.endsWith(".html"))
-  .map(readPage);
+const pageFiles = readdirSync(join(site, "pages"), { recursive: true }).filter((name) => name.endsWith(".html"));
+const nested = pageFiles.find((name) => dirname(name) !== ".");
+if (nested) {
+  throw new Error(`${join("site", "pages", nested)} is in a folder; a page has to be directly in site/pages/`);
+}
+const pages = pageFiles.map((name) => readPage(join(site, "pages", name)));
 const byPath = new Map();
 for (const page of pages) {
   const key = page.file ?? page.path;
@@ -136,12 +139,8 @@ function readPage(file) {
   }
   /** @type {PageMeta} */
   const meta = JSON.parse(match[1]);
-  const segments = relative(join(site, "pages"), file).split(sep);
-  const last = /** @type {string} */ (segments.pop()).replace(/\.html$/, "");
-  if (last !== "index") {
-    segments.push(last);
-  }
-  const path = `/${segments.map((segment) => `${segment}/`).join("")}`;
+  const name = basename(file, ".html");
+  const path = name === "index" ? "/" : `/${name}/`;
   return { ...meta, path, body: source.slice(match[0].length).trim(), source: file };
 }
 
@@ -450,13 +449,6 @@ function link(path, text, current) {
 function koreanDate(date) {
   const [year, month, day] = date.split("-").map(Number);
   return `${year}년 ${month}월 ${day}일`;
-}
-
-/** @param {string} folder @returns {string[]} */
-function listFiles(folder) {
-  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? listFiles(join(folder, entry.name)) : [join(folder, entry.name)]
-  );
 }
 
 /** @param {string} text */

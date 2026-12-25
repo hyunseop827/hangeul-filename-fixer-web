@@ -20,6 +20,14 @@ const pagePaths = ["/", ...config.articles, ...config.footer];
 const build = (out, env) => execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, ...env }, stdio: "pipe" });
 /** @param {string} path @param {string} [folder] */
 const html = (path, folder = dist) => readFileSync(join(folder, ...path.split("/").filter(Boolean), "index.html"), "utf8");
+/** Copies what the build needs, for a test that adds files to it or could delete some. @param {string} copy */
+const copyRepository = (copy) => {
+  mkdirSync(join(copy, "scripts"), { recursive: true });
+  copyFileSync(join(root, "scripts", "build.mjs"), join(copy, "scripts", "build.mjs"));
+  for (const name of ["site", "src"]) {
+    cpSync(join(root, name), join(copy, name), { recursive: true });
+  }
+};
 /** @param {string} page @param {string} property */
 const meta = (page, property) => new RegExp(`<meta (?:property|name)="${property}" content="([^"]*)">`).exec(page)?.[1];
 
@@ -129,6 +137,18 @@ describe("site build", () => {
     assert.ok(!notFound.includes("rel=\"canonical\""));
   });
 
+  test("a page in a folder inside site/pages/ stops the build instead of being left out", async () => {
+    await withTemporaryFolder((copy) => {
+      copyRepository(copy);
+      const buildCopy = () => execFileSync("node", [join(copy, "scripts", "build.mjs")], { env: { ...process.env, DIST_DIR: "" }, stdio: "pipe" });
+      const pages = join(copy, "site", "pages");
+      mkdirSync(join(pages, "guide"));
+      buildCopy();
+      copyFileSync(join(pages, "why.html"), join(pages, "guide", "index.html"));
+      assert.throws(buildCopy, /Error: site.pages.guide.index\.html is in a folder/);
+    });
+  });
+
   test("the mail test page shows the table from site/data/mail-test.json", () => {
     const data = JSON.parse(readFileSync(join(root, "site", "data", "mail-test.json"), "utf8"));
     const page = html("/mail-test/");
@@ -212,11 +232,7 @@ describe("the folder the site is built into", () => {
       // A copy of what the build needs, with a folder around it: a build that deleted its target after all could
       // only delete this copy.
       const copy = join(folder, "around", "repository");
-      mkdirSync(join(copy, "scripts"), { recursive: true });
-      copyFileSync(join(root, "scripts", "build.mjs"), join(copy, "scripts", "build.mjs"));
-      for (const name of ["site", "src"]) {
-        cpSync(join(root, name), join(copy, name), { recursive: true });
-      }
+      copyRepository(copy);
       writeFileSync(join(folder, "around", "keep.txt"), "keep");
       const link = join(folder, "link");
       symlinkSync(copy, link, "junction");
