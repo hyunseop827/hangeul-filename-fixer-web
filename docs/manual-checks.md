@@ -1,6 +1,6 @@
 # 사람이 직접 하는 확인
 
-자동 테스트와 메일 왕복 스크립트로는 볼 수 없는 것들입니다. Windows 화면에 이름이 어떻게 보이는지, 그리고 브라우저로 Gmail 웹에 첨부할 때 이름이 어떻게 되는지입니다. 결과는 [site/data/mail-test.json](../site/data/mail-test.json)의 표(`/mail-test/` 페이지)와 첫 화면·설명 글의 "확인하는 중" 문구에 반영합니다.
+자동 테스트로는 볼 수 없는 것들입니다. Windows 화면에 이름이 어떻게 보이는지, 그리고 브라우저로 Gmail 웹에 첨부할 때 이름이 어떻게 되는지입니다. 결과는 [site/data/mail-test.json](../site/data/mail-test.json)의 표(`/mail-test/` 페이지)와 첫 화면·설명 글의 "확인하는 중" 문구에 반영합니다.
 
 ## 준비 (Mac에서 1분)
 

@@ -47,7 +47,6 @@ npm run serve
 - [파일명과 ZIP 규칙](docs/rules.md): 왜 ZIP인지, 이름을 고치는 규칙, ZIP을 쓰는 방식
 - [개발과 테스트](docs/development.md): 원칙, 폴더 구조, 테스트 종류, ZIP 검사기
 - [배포](docs/deploy.md): Cloudflare Workers 설정, 브랜치 흐름, 검색 노출 스위치
-- [메일 왕복 스크립트](docs/mail-roundtrip.md): Gmail API로 ZIP을 보내고 받은 메일을 검사
 - [사람이 직접 하는 확인](docs/manual-checks.md): Windows 화면과 Gmail 웹 첨부를 확인하는 순서
 - [후속 작업](docs/follow-up.md): 남은 확인과 정할 것
 

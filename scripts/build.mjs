@@ -285,6 +285,7 @@ function sitemap() {
  */
 function mailTestTable(data) {
   const results = { ok: "정상", broken: "깨짐", failed: "검사 실패", pending: "확인 예정" };
+  // "script" was a mail script that is gone; the row of 2026-10-19, checked with its code, keeps the label.
   const evidence = { manual: "사람이 직접", script: "메일 왕복 스크립트", inference: "추론" };
   const rows = data.rows.map(
     (row) => `<tr class="result-${row.result}">

@@ -12,21 +12,16 @@
 | 1.2 | Windows에서 두 ZIP 열기 | 사람이 직접 | Windows PC | `/mail-test/`의 "Windows에서 풀었을 때" 문단, 첫 화면 "궁금한 점", `/why/`·`/gmail-chrome/`의 "확인하는 중" 문구 |
 | 1.3 | Safari + Gmail 웹에 첨부 | 사람이 직접 | Safari, Gmail | mail-test.json의 "Safari (Mac) · Gmail 웹" 줄 |
 | 1.4 | 네이버·Daum 메일에 첨부 (선택) | 사람이 직접 | 각 메일 계정 | mail-test.json의 "네이버 메일 · Daum 메일" 줄 |
-| 1.5 | 다른 Gmail 계정으로 메일 왕복 | 메일 왕복 스크립트(사람이 실행) | 두 번째 Gmail 계정, 스크립트의 OAuth 클라이언트([mail-roundtrip.md](mail-roundtrip.md#처음-한-번-준비)) | `--update-table`이 "Gmail (다른 계정으로)" 줄을 고침 |
 | 1.6 | Safari에서 4GB가 넘는 파일 읽기 | Playwright WebKit으로 먼저, 그다음 실제 Safari | 4GB가 넘는 시험 파일 | 문제가 있으면 첫 화면 안내와 README |
 
-1.2–1.4의 순서는 [manual-checks.md](manual-checks.md)에 있습니다. 1.5는 이렇게 실행합니다.
-
-```bash
-node scripts/mail-roundtrip.mjs --send --to 다른주소@gmail.com --update-table
-```
+1.2–1.4의 순서는 [manual-checks.md](manual-checks.md)에 있습니다.
 
 **1.1을 할 때 알아 둘 것**
 - 보낼 ZIP은 `npm run manual-kit`이 만드는 `results/manual-kit/fixed-files.zip`입니다(사이트와 같은 코드로 만듦).
 - 확장의 파일 올리기 기능으로 첨부하므로 macOS 파일 선택 창을 거치지 않습니다.
   - ZIP 이름은 영문이라 이 차이가 결과에 영향을 주지 않을 것으로 봅니다(추론).
   - 한글 이름 파일을 그대로 첨부해 보는 비교(manual-checks.md 2번의 6단계)는 근거로 쓰지 않습니다.
-- 받은 메일의 원본과 내려받은 첨부는 [scripts/mail-roundtrip.mjs](../scripts/mail-roundtrip.mjs)의 `checkReceived`로 검사합니다.
+- 받은 메일은 원본의 `filename=`을 보고, 내려받은 첨부는 보낸 ZIP과 해시를 견준 뒤 [scripts/zip-inspect.mjs](../scripts/zip-inspect.mjs)로 검사합니다(manual-checks.md 2번의 4–5단계).
 - 사람이 한 확인이 아니므로 확인 방법을 "사람이 직접"으로 적지 않습니다. [scripts/build.mjs](../scripts/build.mjs)의 `evidence`와 `/mail-test/`의 "표 읽는 법"에 새 종류(예: "브라우저 자동 조작")를 더한 뒤 적습니다.
 
 ## 2. 정할 것
