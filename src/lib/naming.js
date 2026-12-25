@@ -19,7 +19,7 @@ const jungseongLetters = [..."ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞ�
 const jongseongLetters = [..."ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"];
 
 /** The name windowsSafeStem uses when nothing is left of a stem. */
-export const emptyStemName = "파일";
+const emptyStemName = "파일";
 
 /**
  * Splits at the last dot, like path.parse: ".bashrc" has no extension, "a.tar.gz" has ".gz".

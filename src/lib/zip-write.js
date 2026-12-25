@@ -72,7 +72,6 @@ export class ZipNameError extends Error {
   /** @param {string} name */
   constructor(name) {
     super(`This name has no CP949 spelling: ${name}`);
-    this.entryName = name;
   }
 }
 
