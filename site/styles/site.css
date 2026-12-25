@@ -174,8 +174,7 @@ code {
 }
 
 h1,
-h2,
-h3 {
+h2 {
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
@@ -994,10 +993,6 @@ mark.jamo {
   border-radius: 4px;
   background: var(--mark-bg);
   color: var(--mark-text);
-}
-
-.muted {
-  color: var(--text-muted);
 }
 
 .cp949-name,

@@ -62,7 +62,7 @@ function renderRow(row, { rawMode, onRawDownload }) {
   // Fixed name.
   const fixedCell = element("td", { class: "fixed" });
   if (row.fixedName === null) {
-    fixedCell.append(element("span", { class: "muted" }, ["ZIP에 넣지 않음"]));
+    fixedCell.append("ZIP에 넣지 않음");
   } else {
     fixedCell.append(element("span", { class: "name", title: row.fixedPath ?? "" }, [row.fixedName]));
     if (row.cp949Path !== null) {
