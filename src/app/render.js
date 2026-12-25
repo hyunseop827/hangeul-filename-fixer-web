@@ -46,9 +46,9 @@ export function renderRows(body, plan, options) {
  * @param {{ rawMode: boolean, onRawDownload: (row: import("../lib/plan.js").PlanRow) => void }} options
  */
 function renderRow(row, { rawMode, onRawDownload }) {
-  const changed = row.reasons.length > 0;
-  const classes = ["row", row.isDirectory ? "is-folder" : "is-file", row.excluded ? "is-excluded" : changed ? "is-changed" : "is-unchanged"];
-  const tr = element("tr", { class: classes.join(" ") });
+  const tr = element("tr");
+  if (row.isDirectory) tr.classList.add("is-folder");
+  if (row.excluded) tr.classList.add("is-excluded");
   // Through the CSSOM: the CSP refuses style attributes.
   tr.style.setProperty("--depth", String(row.depth));
 
@@ -57,10 +57,10 @@ function renderRow(row, { rawMode, onRawDownload }) {
   for (const segment of jamoSegments(row.originalName)) {
     original.append(segment.decomposed ? element("mark", { class: "jamo", title: "Windows에서 이렇게 풀어져 보일 수 있어요" }, [segment.display]) : segment.text);
   }
-  tr.append(element("td", { class: "original", "data-label": "원래 이름" }, [icon(row.isDirectory), original]));
+  tr.append(element("td", { class: "original" }, [icon(row.isDirectory), original]));
 
   // Fixed name.
-  const fixedCell = element("td", { class: "fixed", "data-label": "바뀐 이름" });
+  const fixedCell = element("td", { class: "fixed" });
   if (row.fixedName === null) {
     fixedCell.append(element("span", { class: "muted" }, ["ZIP에 넣지 않음"]));
   } else {
@@ -84,11 +84,11 @@ function renderRow(row, { rawMode, onRawDownload }) {
   tr.append(fixedCell);
 
   // Reasons, warnings, exclusion.
-  const reasons = element("td", { class: "reasons", "data-label": "바뀐 이유" });
+  const reasons = element("td", { class: "reasons" });
   const chips = element("ul", { class: "chips" });
   if (row.excluded) {
     chips.append(chip(exclusionLabel(row.excluded), exclusionHelp(row.excluded), "excluded"));
-  } else if (!changed) {
+  } else if (row.reasons.length === 0) {
     chips.append(chip("변경 없음", "이미 Windows에서 그대로 보이는 이름이라 바꾸지 않았습니다.", "unchanged"));
   }
   for (const reason of row.reasons) {
