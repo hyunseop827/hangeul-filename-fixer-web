@@ -14,7 +14,6 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    acceptDownloads: true,
     timezoneId: "Asia/Seoul",
     locale: "ko-KR"
   },
@@ -24,8 +23,7 @@ export default defineConfig({
       : "node scripts/build.mjs && node scripts/serve.mjs",
     url: `http://127.0.0.1:${port}/`,
     // INDEXABLE is cleared so the build follows site/site.json, as the tests expect.
-    env: { PORT: String(port), INDEXABLE: "", WRANGLER_SEND_METRICS: "false" },
-    reuseExistingServer: false
+    env: { PORT: String(port), INDEXABLE: "", WRANGLER_SEND_METRICS: "false" }
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
