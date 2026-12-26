@@ -12,7 +12,7 @@
 | 1.4 | 네이버·Daum 메일에 첨부 (선택) | 사람이 직접 | 각 메일 계정 | mail-test.json의 "네이버 메일 · Daum 메일" 줄 |
 | 1.6 | Safari에서 4GB가 넘는 파일 읽기 | Playwright WebKit으로 먼저, 그다음 실제 Safari | 4GB가 넘는 시험 파일 | 문제가 있으면 첫 화면 안내와 README |
 
-1.2–1.4의 순서는 [manual-checks.md](manual-checks.md)에 있습니다.
+1.2–1.4의 순서는 [manual-checks.md](manual-checks.md)에 있습니다. 1.1이나 1.2가 끝나면 아직 확인 중이라고 적은 다른 곳도 함께 고칩니다: [README](../README.md)의 "하는 일", [rules.md](rules.md)의 "왜 ZIP인가", `/gmail-chrome/`.
 
 **1.1을 할 때 알아 둘 것**
 - 보낼 ZIP은 manual-checks.md의 준비대로 사이트에서 받은 `fixed-files.zip`입니다.
@@ -44,7 +44,7 @@
    - 5번: 광고 사업자의 쿠키
    - 8번: 맞춤형 광고와 거부 방법
    - 4번 국외 이전 표: 광고 사업자 추가
-3. [site/public/_headers](../site/public/_headers)의 CSP(`default-src 'none'`, `script-src 'self'`)가 외부 광고 스크립트를 막습니다. 광고 사업자가 요구하는 주소만 열어 줍니다.
+3. [site/public/_headers](../site/public/_headers)의 CSP(`default-src 'none'`, `script-src 'self'`)가 외부 광고 스크립트를 막습니다. 광고 사업자가 요구하는 주소만 열어 줍니다. 같은 줄의 `require-trusted-types-for 'script'; trusted-types 'none'`은 스크립트가 HTML이나 다른 스크립트를 끼워 넣는 것을 막으니, 주소를 열어도 광고가 안 나오면 이 설정도 봅니다.
 4. 광고 자리(`.ad-slot`)는 지금 설명 글의 위아래에만 있고, 첫 화면에는 없습니다. Cloudflare Web Analytics는 처리방침과 맞지 않으니 켜지 않습니다.
 
 ## 5. 작은 손질
