@@ -363,6 +363,35 @@ test("a ZIP moved away after it was added ends in a message, not in a download t
   }
 });
 
+test("a second download reads the files again: one that is gone by then is named in a message", async ({ page }) => {
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-second-"));
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item.suggestedFilename()));
+  const download = page.getByRole("button", { name: "정리된 파일 받기(ZIP)" });
+  try {
+    const data = Buffer.alloc(100_000, 65);
+    for (const [name, bytes] of [["과제.zip", buildRawZip([{ name: Buffer.from("notes.txt"), data }])], ["과제.hwp", data]]) {
+      const path = join(root, name);
+      writeFileSync(path, bytes);
+      await page.locator("#file-input").setInputFiles(path);
+      for (const _ of [1, 2]) {
+        const [item] = await Promise.all([page.waitForEvent("download"), download.click()]);
+        await item.path();
+        await expect(download).toBeEnabled();
+      }
+      rmSync(path);
+      await download.click();
+      await expect(page.locator("#messages")).toHaveText(
+        `‘${name}’ 파일을 읽지 못했어요. 넣은 뒤에 바뀌었거나 옮겨졌거나, 읽을 권한이 없을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요.`
+      );
+      await page.getByRole("button", { name: "비우기" }).click();
+    }
+    expect(downloads).toEqual(Array(4).fill("fixed-files.zip"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("clearing empties the table", async ({ page }) => {
   await page.locator("#file-input").setInputFiles([file("a.txt")]);
   await expect(page.locator("#result")).toBeVisible();

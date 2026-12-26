@@ -49,8 +49,6 @@ const state = {
   refreshing: null,
   /** Counts messages shown, so a late "stopped" note does not hide a newer one. */
   messageCount: 0,
-  /** @type {Map<string, Blob>} */
-  archives: new Map(),
   /** @type {Promise<typeof import("../lib/cp949.js")> | null} */
   cp949Module: null
 };
@@ -197,7 +195,6 @@ function refresh() {
       return false;
     }
     state.planned = { sources: state.sources, cp949: state.cp949 };
-    state.archives.clear();
     return asAsked;
   })();
   state.refreshing = refreshing;
@@ -285,17 +282,16 @@ async function downloadArchives() {
   }
 }
 
-/** @param {import("../lib/plan.js").Plan} plan @param {"utf8" | "cp949"} encoding @param {AbortSignal} signal */
+/**
+ * Made anew at every click: the archive refers to the user's files, and one that has changed or gone since the last
+ * click would break the download off without a word.
+ * @param {import("../lib/plan.js").Plan} plan @param {"utf8" | "cp949"} encoding @param {AbortSignal} signal
+ */
 async function buildArchive(plan, encoding, signal) {
-  const cached = state.archives.get(encoding);
-  if (cached && state.plan === plan) {
-    return cached;
-  }
   const entries = encoding === "cp949" ? plan.cp949Entries ?? [] : plan.entries;
   let frame = 0;
-  let archive;
   try {
-    archive = await createZip(entries, {
+    return await createZip(entries, {
       encoding,
       signal,
       onProgress: ({ doneBytes, totalBytes }) => {
@@ -307,10 +303,6 @@ async function buildArchive(plan, encoding, signal) {
     // Also when the build stops: a frame still waiting would show the progress bar again.
     cancelAnimationFrame(frame);
   }
-  if (state.plan === plan) {
-    state.archives.set(encoding, archive);
-  }
-  return archive;
 }
 
 /** @param {"utf8" | "cp949"} encoding @param {number} done @param {number} total */
