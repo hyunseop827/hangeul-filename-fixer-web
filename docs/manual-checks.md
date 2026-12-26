@@ -56,4 +56,6 @@
 - "Safari (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip"
 - "Chrome (Mac) · 네이버 메일 · Daum 메일 · 이 사이트의 fixed-files.zip"
 
+표를 고치면 날짜 두 곳도 그날로 고칩니다: mail-test.json 맨 위의 `updated`(표 갱신), [site/pages/mail-test.html](../site/pages/mail-test.html) 맨 위의 `updated`(마지막으로 고친 날).
+
 Windows에서 확인한 결과(1번)는 `/mail-test/`의 "Windows에서 풀었을 때" 문단에 적고, 첫 화면 "궁금한 점"과 `/why/`·`/gmail-chrome/`의 "확인하는 중" 문구를 고치는 근거로 씁니다.
