@@ -93,6 +93,10 @@ if (!("webkitdirectory" in ui.folderInput) || matchMedia("(pointer: coarse)").ma
 
 ui.cp949.addEventListener("change", () => void refresh());
 ui.download.addEventListener("click", () => void downloadArchives());
+// An Enter key that is held down would press the button again and again, one download after the other.
+ui.download.addEventListener("keydown", (event) => {
+  if (event.repeat && event.key === "Enter") event.preventDefault();
+});
 ui.rawMode.addEventListener("click", () => {
   state.rawMode = !state.rawMode;
   ui.rawMode.setAttribute("aria-expanded", String(state.rawMode));
@@ -229,6 +233,7 @@ async function downloadArchives() {
     return;
   }
   const epoch = state.epoch;
+  const hadFocus = document.activeElement === ui.download;
   ui.download.disabled = true;
   ui.download.setAttribute("aria-busy", "true");
   const build = new AbortController();
@@ -276,6 +281,8 @@ async function downloadArchives() {
     }
     ui.download.disabled = !state.plan || state.plan.entries.length === 0;
     ui.download.removeAttribute("aria-busy");
+    // A disabled button loses the focus; it gets it back unless the focus has gone somewhere else meanwhile.
+    if (hadFocus && document.activeElement === document.body) ui.download.focus({ preventScroll: true });
     ui.progress.hidden = true;
   }
 }

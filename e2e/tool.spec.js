@@ -503,6 +503,24 @@ test("a table that stops at 2,000 rows says how many of the rest the ZIP leaves 
   await expect(page.locator("#result-rows tr").last()).toHaveText("외 3개 항목은 표에 다 보이지 않지만 제외한 1개 말고는 ZIP에 모두 들어갑니다.");
 });
 
+test("after a download the button has the focus again, and an Enter key held down gives one download", async ({ page }) => {
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  let downloads = 0;
+  page.on("download", () => {
+    downloads += 1;
+  });
+  const button = page.getByRole("button", { name: "정리된 파일 받기(ZIP)" });
+  await button.focus();
+  await page.keyboard.down("Enter");
+  await expect(page.locator("#messages")).toContainText("fixed-files.zip을 받았어요");
+  await expect(button).toBeFocused();
+  // A second "down" of a key that is still down is a repeat.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.waitForTimeout(300);
+  expect(downloads).toBe(1);
+});
+
 /** A file of `megabytes` MB with an NFD name, in a new temporary folder. */
 function bigFile(megabytes) {
   const root = mkdtempSync(join(tmpdir(), "hff-e2e-big-"));
