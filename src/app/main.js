@@ -160,7 +160,7 @@ function scrollBehavior() {
 /**
  * Makes the list again from what was put in. When that fails, the page goes back to the list it showed, with its files
  * and its CP949 option, and says so: 받기 then gives what is on screen.
- * @returns {Promise<boolean>} false when the list could not be made
+ * @returns {Promise<boolean>} false when the list could not be made, or only without the CP949 option asked for
  */
 function refresh() {
   const refreshId = ++state.refreshId;
@@ -168,11 +168,13 @@ function refresh() {
   state.build?.abort();
   const refreshing = (async () => {
     let replaceNonCp949;
+    let asAsked = true;
     if (state.cp949) {
       try {
         state.cp949Module ??= import("../lib/cp949.js");
         replaceNonCp949 = (await state.cp949Module).replaceNonCp949;
       } catch {
+        asAsked = false;
         state.cp949Module = null;
         state.cp949 = false;
         ui.cp949.checked = false;
@@ -196,7 +198,7 @@ function refresh() {
     }
     state.planned = { sources: state.sources, cp949: state.cp949 };
     state.archives.clear();
-    return true;
+    return asAsked;
   })();
   state.refreshing = refreshing;
   void refreshing.finally(() => {

@@ -559,6 +559,38 @@ test("pressing 받기 while the CP949 table loads, then 비우기, downloads not
   await expect(page.locator("#result")).toBeHidden();
 });
 
+test("받기 pressed while the CP949 table loads gives nothing when the table cannot be loaded, and the note stays", async ({ page }) => {
+  let failTable = () => {};
+  const pressed = new Promise((resolve) => {
+    failTable = () => resolve(undefined);
+  });
+  await page.route("**/cp949.js", async (route) => {
+    await pressed;
+    await route.abort();
+  });
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item.suggestedFilename()));
+
+  const option = page.getByLabel("구형 Windows용(CP949) ZIP도 함께 받기");
+  const button = page.getByRole("button", { name: "정리된 파일 받기(ZIP)" });
+  await option.check();
+  await button.click();
+  failTable();
+  await expect(option).not.toBeChecked();
+  await expect(button).toBeEnabled();
+  await page.waitForTimeout(500);
+  expect(downloads).toEqual([]);
+  await expect(page.locator("#messages")).toHaveText("구형 Windows용 표를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 켜 주세요.");
+
+  // Pressed again, now without the option, it gives the ordinary ZIP.
+  await button.click();
+  await expect.poll(() => downloads).toEqual(["fixed-files.zip"]);
+  // The browser reports the request this test aborted on its console.
+  errors = [];
+});
+
 /**
  * Loads the page again with a planner that fails for a file called "boom.txt", and for one called "no-cp949.txt" with
  * the CP949 option; its list with an "undrawable.txt" cannot be drawn. (No real input is known that does this.)
