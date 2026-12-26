@@ -10,7 +10,7 @@ playwright-report/
 .wrangler/
 *.report.html
 
-# Left over from a mail script that is gone: OAuth secrets and received mail may still lie here, and this repository is public.
+# Left over from scripts that are gone: their OAuth secrets and results may still lie here, and this repository is public.
 scripts/mail-roundtrip.local.json
 scripts/mail-roundtrip.client.json
 scripts/mail-roundtrip.receiver.local.json
