@@ -2,7 +2,7 @@
 import { jamoSegments } from "../lib/naming.js";
 import { exclusionHelp, exclusionLabel, formatSize, reasonHelp, reasonLabel, warningHelp, warningLabel } from "./labels.js";
 
-/** Beyond this many rows the table stops; the ZIP still has everything. */
+/** Beyond this many rows the table stops; its last row counts the rest, and what of it the ZIP leaves out. */
 const shownRowLimit = 2000;
 /** Rows nested deeper are indented no further: the indentation would push the names and labels out of the table's box. */
 const indentedDepthLimit = 16;
@@ -35,9 +35,11 @@ export function renderRows(body, plan, options) {
     fragment.append(renderRow(row, options));
   }
   if (plan.rows.length > shownRowLimit) {
-    const rest = plan.rows.length - shownRowLimit;
+    const rest = plan.rows.slice(shownRowLimit);
+    const excluded = rest.filter((row) => row.excluded).length;
+    const inZip = excluded > 0 ? `제외한 ${excluded.toLocaleString("ko-KR")}개 말고는 ZIP에 모두 들어갑니다.` : "ZIP에는 모두 들어갑니다.";
     fragment.append(
-      element("tr", { class: "more" }, [element("td", { colspan: "3" }, [`외 ${rest.toLocaleString("ko-KR")}개 항목은 표에 다 보이지 않지만 ZIP에는 모두 들어갑니다.`])])
+      element("tr", { class: "more" }, [element("td", { colspan: "3" }, [`외 ${rest.length.toLocaleString("ko-KR")}개 항목은 표에 다 보이지 않지만 ${inZip}`])])
     );
   }
   body.replaceChildren(fragment);

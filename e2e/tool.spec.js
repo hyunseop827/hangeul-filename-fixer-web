@@ -496,6 +496,13 @@ test("after going to another page and back, the CP949 box says what the next dow
   await expect(page.getByText("fixed-files-cp949.zip도 받았어요")).toHaveCount(ticked ? 1 : 0);
 });
 
+test("a table that stops at 2,000 rows says how many of the rest the ZIP leaves out", async ({ page }) => {
+  const names = [...Array.from({ length: 2001 }, (_, index) => `${10_000 + index}.txt`), "z/.DS_Store"];
+  const zip = buildRawZip(names.map((name) => ({ name: Buffer.from(name) })));
+  await page.locator("#file-input").setInputFiles([{ name: "a.zip", mimeType: "application/zip", buffer: Buffer.from(zip) }]);
+  await expect(page.locator("#result-rows tr").last()).toHaveText("외 3개 항목은 표에 다 보이지 않지만 제외한 1개 말고는 ZIP에 모두 들어갑니다.");
+});
+
 /** A file of `megabytes` MB with an NFD name, in a new temporary folder. */
 function bigFile(megabytes) {
   const root = mkdtempSync(join(tmpdir(), "hff-e2e-big-"));
