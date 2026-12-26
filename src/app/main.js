@@ -33,7 +33,6 @@ const ui = {
 const state = {
   /** @type {import("./collect.js").Source[]} */
   sources: [],
-  cp949: false,
   rawMode: false,
   /** @type {import("../lib/plan.js").Plan | null} */
   plan: null,
@@ -92,10 +91,7 @@ if (!("webkitdirectory" in ui.folderInput) || matchMedia("(pointer: coarse)").ma
   ui.pickFolder.hidden = true;
 }
 
-ui.cp949.addEventListener("change", () => {
-  state.cp949 = ui.cp949.checked;
-  void refresh();
-});
+ui.cp949.addEventListener("change", () => void refresh());
 ui.download.addEventListener("click", () => void downloadArchives());
 ui.rawMode.addEventListener("click", () => {
   state.rawMode = !state.rawMode;
@@ -167,14 +163,14 @@ function refresh() {
   const refreshing = (async () => {
     let replaceNonCp949;
     let asAsked = true;
-    if (state.cp949) {
+    // Asked each time: after going back to this page, the browser ticks the box again without a "change" event.
+    if (ui.cp949.checked) {
       try {
         state.cp949Module ??= import("../lib/cp949.js");
         replaceNonCp949 = (await state.cp949Module).replaceNonCp949;
       } catch {
         asAsked = false;
         state.cp949Module = null;
-        state.cp949 = false;
         ui.cp949.checked = false;
         showMessages(["구형 Windows용 표를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 켜 주세요."]);
       }
@@ -183,18 +179,20 @@ function refresh() {
       return true;
     }
     const { plan, planned } = state;
+    const cp949 = ui.cp949.checked;
     try {
-      state.plan = makePlan(combineSources(state.sources), { cp949: state.cp949, replaceNonCp949 });
+      state.plan = makePlan(combineSources(state.sources), { cp949, replaceNonCp949 });
       render();
     } catch (error) {
       console.error(error);
-      Object.assign(state, planned, { plan });
-      ui.cp949.checked = state.cp949;
+      state.plan = plan;
+      state.sources = planned.sources;
+      ui.cp949.checked = planned.cp949;
       showMessages(["목록을 만들지 못해서 방금 파일을 넣거나 옵션을 바꾼 것을 취소했어요. 파일을 나눠서 넣어 보고, 그래도 안 되면 페이지를 새로 고쳐 주세요."]);
       render();
       return false;
     }
-    state.planned = { sources: state.sources, cp949: state.cp949 };
+    state.planned = { sources: state.sources, cp949 };
     return asAsked;
   })();
   state.refreshing = refreshing;

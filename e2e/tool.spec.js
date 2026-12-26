@@ -484,6 +484,18 @@ test("after clearing, focus goes back to the file picker button", async ({ page 
   await expect(page.getByRole("button", { name: "파일 선택" })).toBeFocused();
 });
 
+test("after going to another page and back, the CP949 box says what the next download gives", async ({ page }) => {
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await page.locator("#cp949-option").check();
+  await page.goto("/why/");
+  await page.goBack();
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  const ticked = await page.locator("#cp949-option").isChecked();
+  await page.getByRole("button", { name: "정리된 파일 받기(ZIP)" }).click();
+  await expect(page.locator("#messages")).toContainText("fixed-files.zip을 받았어요");
+  await expect(page.getByText("fixed-files-cp949.zip도 받았어요")).toHaveCount(ticked ? 1 : 0);
+});
+
 /** A file of `megabytes` MB with an NFD name, in a new temporary folder. */
 function bigFile(megabytes) {
   const root = mkdtempSync(join(tmpdir(), "hff-e2e-big-"));
