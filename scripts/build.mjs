@@ -24,8 +24,8 @@
 // - Every page's header has the theme menu (자동, 라이트, 다크) of src/app/theme.js, a classic script in <head> that
 //   applies the stored choice before the page is drawn. Without JavaScript the menu would do nothing, so
 //   site/styles/noscript.css hides it.
-// - Every page gets a canonical URL, Open Graph and Twitter tags, and JSON-LD; sitemap.xml and robots.txt are
-//   written from the same list.
+// - Every page gets Open Graph and Twitter tags, and every page without "noindex" a canonical URL and JSON-LD. The
+//   same pages are in sitemap.xml, which robots.txt names.
 // - "indexable": false in site/site.json keeps the whole site out of search engines (while the articles are being
 //   proofread): every page gets a noindex meta tag and every response an X-Robots-Tag header, and there is no
 //   sitemap. robots.txt still allows crawling, or crawlers could not see the noindex. Set it to true to publish.

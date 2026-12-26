@@ -1,5 +1,5 @@
-// The built site: every page has its title, description, canonical URL, Open Graph tags and JSON-LD; articles have
-// their two ad slots and the way back to the tool; sitemap.xml and robots.txt list the right pages.
+// The built site: every page has its title, description and Open Graph tags, and every page but 404.html a canonical
+// URL and JSON-LD; articles have their two ad slots and the way back to the tool; sitemap.xml lists the right pages.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
