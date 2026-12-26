@@ -524,6 +524,8 @@ a.button {
 
 .data-table {
   width: 100%;
+  /* Not "anywhere", as in body: a column would get narrower than its words. A narrow screen scrolls .table-scroll. */
+  overflow-wrap: break-word;
   border-collapse: collapse;
   font-size: 15px;
   line-height: 1.5;

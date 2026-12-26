@@ -142,6 +142,34 @@ test("without JavaScript the theme menu, which could do nothing, is not shown", 
   await context.close();
 });
 
+test("the tables' columns are never narrower than a word @mobile", async ({ page }) => {
+  let tables = 0;
+  for (const path of paths) {
+    await page.goto(path);
+    const { count, split } = await page.evaluate(() => {
+      const found = [...document.querySelectorAll(".data-table")];
+      const split = [];
+      for (const table of found) {
+        const walker = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const text = walker.currentNode;
+          for (const word of text.data.matchAll(/[\p{L}\p{N}]+/gu)) {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            // One box a line: a word on two lines was cut.
+            if (new Set([...range.getClientRects()].map((box) => box.top)).size > 1) split.push(word[0]);
+          }
+        }
+      }
+      return { count: found.length, split };
+    });
+    tables += count;
+    expect(split, path).toEqual([]);
+  }
+  expect(tables).toBeGreaterThan(0);
+});
+
 test("an unknown address shows the 404 page", async ({ page }) => {
   const response = await page.goto("/no-such-page/");
   expect(response?.status()).toBe(404);
