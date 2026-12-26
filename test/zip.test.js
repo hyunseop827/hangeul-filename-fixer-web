@@ -13,7 +13,7 @@ import { blobCrc32, crc32 } from "../src/lib/crc32.js";
 import { makePlan } from "../src/lib/plan.js";
 import { decodeCp437, decodeEntryPath, repairGarbledName } from "../src/lib/zip-names.js";
 import { ZipReadError, readZip } from "../src/lib/zip-read.js";
-import { ZipNameError, createZip, toDosDateTime } from "../src/lib/zip-write.js";
+import { ZipNameError, ZipReadFileError, createZip, toDosDateTime } from "../src/lib/zip-write.js";
 import { buildRawZip, unicodePathExtra } from "./rawzip.js";
 import { decomposed, sameSpelling, withTemporaryFolder } from "./support.js";
 import { hasCommand, hasPython, python } from "./tools.js";
@@ -162,6 +162,137 @@ describe("createZip, CP949", () => {
 
   test("a name without a CP949 spelling is refused, not written wrong", async () => {
     await assert.rejects(createZip([{ name: "사진😀.jpg", blob: new Blob([]) }], { encoding: "cp949" }), ZipNameError);
+  });
+});
+
+describe("createZip, small data", () => {
+  const small = (index) => ({ name: utf8(`파일 ${index}.txt`), data: utf8(`내용 ${index}`) });
+  /** The entries of an archive as the page passes them on. */
+  const entriesOf = async (archive) => (await readZip(archive)).map(({ path, raw }) => ({ name: path.join("/"), raw }));
+  /** Tells `note` how the data of `blob` is asked for: by "slice", "stream" or "arrayBuffer". */
+  function watched(blob, note) {
+    for (const method of ["slice", "stream", "arrayBuffer"]) {
+      blob[method] = (...values) => {
+        note(method);
+        return Blob.prototype[method].apply(blob, values);
+      };
+    }
+    return blob;
+  }
+  /** Makes `blob` a file that has changed on disk: it still has its size and gives slices, but cannot be read. */
+  const changed = (blob) =>
+    Object.assign(blob, {
+      slice: (...range) => changed(Blob.prototype.slice.apply(blob, range)),
+      stream: () => new ReadableStream({ start: (controller) => controller.error(new DOMException("changed", "NotReadableError")) }),
+      arrayBuffer: () => Promise.reject(new DOMException("changed", "NotReadableError"))
+    });
+
+  test("the archive is the same whether data goes in as bytes, as files and slices, or both", async () => {
+    const stretch = 64 * 1024;
+    const data = [3, 0, stretch, 40_000, stretch + 1, 50_000, 7].map((size) => randomBytes(size));
+    const archive = new Blob([buildRawZip([...data.map((bytes, index) => ({ name: utf8(`${index}`), data: bytes })), { name: utf8("폴더/") }])]);
+    const cutOff = archive.slice(0, archive.size - 40_000);
+    const sizes = await entriesOf(archive);
+    const many = await entriesOf(new Blob([buildRawZip(Array.from({ length: 300 }, (_, index) => small(index)))]));
+    const withRaw = (entry, change) => ({ ...entry, raw: { ...entry.raw, ...change } });
+    const cases = {
+      "in order": sizes,
+      "out of order": many.toReversed(),
+      "from two archives in turn": many.flatMap((entry, index) => [entry, sizes[index % sizes.length]]),
+      "overlapping": many.map((entry, index) => withRaw(entry, { dataOffset: 40 + index * 3, compressedSize: 100 + index })),
+      "from an archive that is cut off": sizes.map((entry) => withRaw(entry, { archive: cutOff })),
+      "from below zero": many.map((entry, index) => withRaw(entry, { dataOffset: index - 150 })),
+      "up to the end of a stretch and one byte past it": [
+        { dataOffset: 100 },
+        { dataOffset: 1100, compressedSize: stretch - 1000 },
+        { dataOffset: 1100, compressedSize: stretch - 999 }
+      ].map((change) => withRaw(sizes[0], change)),
+      "folders": [{ name: "새 폴더/", lastModified: baseTime }, withRaw({ ...sizes[0], name: "암호 표시가 있는 폴더/" }, { flags: 1 })],
+      "new files": [...data.map((bytes, index) => ({ name: `${index}`, blob: new Blob([bytes]), lastModified: baseTime })), { name: "빈 파일", lastModified: baseTime }]
+    };
+    for (const encoding of ["utf8", "cp949"]) {
+      for (const [name, entries] of Object.entries(cases)) {
+        const expected = await bytesOf(await createZip(entries, { encoding, memoryLimit: 0 }));
+        for (const memoryLimit of [undefined, 100, 100_000]) {
+          const bytes = await bytesOf(await createZip(entries, { encoding, memoryLimit }));
+          assert.ok(Buffer.from(bytes).equals(expected), `${name}, ${encoding}, limit ${memoryLimit}`);
+        }
+      }
+      await assert.rejects(createZip([withRaw(sizes[0], { flags: 1 })], { encoding }), /Encrypted/);
+    }
+  });
+
+  test("thousands of small entries are copied with a few reads", async () => {
+    const archive = new Blob([buildRawZip(Array.from({ length: 5000 }, (_, index) => small(index)))]);
+    const entries = await entriesOf(archive);
+    let slices = 0;
+    watched(archive, () => (slices += 1));
+    assert.deepEqual(inspectZip(await bytesOf(await createZip(entries))).errors, []);
+    assert.ok(slices < 20, `${slices} slices for ${entries.length} entries`);
+  });
+
+  test("small data goes in as bytes of its own up to the limit; larger data and what is beyond it does not", async () => {
+    const archive = new Blob([buildRawZip([100, 70_000].map((size) => ({ name: utf8(`${size}`), data: randomBytes(size) })))]);
+    const asked = [];
+    const files = [101, 70_001, 102].map((size) => {
+      const blob = watched(new Blob([randomBytes(size)]), (method) => asked.push(`${size}: ${method}`));
+      return { name: `${size}`, blob };
+    });
+    const entries = [...(await entriesOf(archive)), ...files];
+    const progress = [];
+    // The parts that the new archive is put together from.
+    let parts = [];
+    const { Blob: RealBlob } = globalThis;
+    globalThis.Blob = class extends RealBlob {
+      constructor(list, options) {
+        super(list, options);
+        parts = list;
+      }
+    };
+    try {
+      await createZip(entries, { memoryLimit: 250, onProgress: ({ doneBytes }) => progress.push(doneBytes) });
+    } finally {
+      globalThis.Blob = RealBlob;
+    }
+
+    assert.deepEqual(parts.filter((part) => part instanceof RealBlob).map((blob) => blob.size), [70_000, 70_001, 102]);
+    assert.ok(parts.every((part) => part instanceof RealBlob || part.buffer.byteLength === part.length), "no view of a larger buffer");
+    assert.deepEqual(asked.sort(), ["101: arrayBuffer", "102: stream", "70001: stream"]);
+    assert.deepEqual([progress[0], progress[1], progress.at(-1)], [0, 101, 101 + 70_001 + 102]);
+  });
+
+  test("a small file that cannot be read is named when its turn comes", async () => {
+    const entries = [
+      { name: "a.txt", blob: new Blob(["a"]) },
+      { name: "사진😀.jpg", blob: new Blob(["b"]) },
+      { name: "과제/바뀐 파일.txt", blob: changed(new Blob(["c"])) },
+      { name: "d.txt", blob: changed(new Blob(["d"])) }
+    ];
+    await assert.rejects(createZip(entries), (error) => error instanceof ZipReadFileError && error.entryName === "과제/바뀐 파일.txt");
+    await assert.rejects(createZip(entries, { encoding: "cp949" }), ZipNameError);
+  });
+
+  test("a ZIP that changed after it was added is an error, whatever the size of its entries; so is a read that comes back short", async () => {
+    for (const size of [10, 100_000]) {
+      const archive = new File([buildRawZip([{ name: utf8("a.txt"), data: randomBytes(size) }])], "과제.zip");
+      const entries = await entriesOf(archive);
+      changed(archive);
+      await assert.rejects(createZip(entries), (error) => error instanceof ZipReadFileError && error.entryName === "과제.zip");
+    }
+    const shorter = Object.assign(new Blob(["12345"]), { arrayBuffer: async () => new ArrayBuffer(3) });
+    await assert.rejects(createZip([{ name: "a.txt", blob: shorter }]), ZipReadFileError);
+  });
+
+  test("once it is stopped, a build of many small files reads hardly any more of them", async () => {
+    const controller = new AbortController();
+    let reads = 0;
+    const note = () => {
+      reads += 1;
+      if (reads === 100) controller.abort();
+    };
+    const entries = Array.from({ length: 1000 }, (_, index) => ({ name: `${index}.txt`, blob: watched(new Blob([`${index}`]), note) }));
+    await assert.rejects(createZip(entries, { signal: controller.signal }), { name: "AbortError" });
+    assert.ok(reads < 150, `${reads} reads`);
   });
 });
 

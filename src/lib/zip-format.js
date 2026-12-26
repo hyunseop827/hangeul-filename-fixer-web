@@ -15,7 +15,7 @@ export const utf8Flag = 1 << 11;
 export const windowsHosts = new Set([0, 6, 10, 11, 14]);
 
 /** Read at a time where small pieces follow each other: the browser takes about as long for 64 KB as for 1 KB. */
-const stretchLength = 64 * 1024;
+export const stretchLength = 64 * 1024;
 
 /**
  * The extra fields of an entry with a wanted id, in order: `data`, and `bytes`, which is the data with its id and size in
@@ -63,6 +63,19 @@ export function stretchReader(blob) {
 }
 
 /** @param {Blob} blob @param {number} offset @param {number} length */
-export async function bytesAt(blob, offset, length) {
-  return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
+export function bytesAt(blob, offset, length) {
+  return bytesOf(blob.slice(offset, offset + length));
+}
+
+/**
+ * All bytes of `blob`. A file that has changed on disk since it was added cannot be read; should a browser give the
+ * bytes that are left of it, that is an error too.
+ * @param {Blob} blob
+ */
+export async function bytesOf(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (bytes.length !== blob.size) {
+    throw new Error("Fewer bytes than the file had when it was added");
+  }
+  return bytes;
 }

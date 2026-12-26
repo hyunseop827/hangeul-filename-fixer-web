@@ -318,6 +318,29 @@ test("an entry that cannot be taken out of a dropped ZIP says why", async ({ pag
   }
 });
 
+test("a ZIP moved away after it was added ends in a message, not in a download that breaks off", async ({ page }) => {
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-moved-"));
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item));
+  try {
+    for (const size of [10, 100_000]) {
+      const zip = join(root, "과제.zip");
+      writeFileSync(zip, buildRawZip([{ name: Buffer.from("notes.txt"), data: Buffer.alloc(size, 65) }]));
+      await page.locator("#file-input").setInputFiles(zip);
+      await expect(page.locator("#summary")).toContainText("파일 1개");
+      rmSync(zip);
+      await page.getByRole("button", { name: "정리된 파일 받기(ZIP)" }).click();
+      await expect(page.locator("#messages")).toHaveText(
+        "‘과제.zip’ 파일을 읽지 못했어요. 넣은 뒤에 바뀌었거나 옮겨졌거나, 읽을 권한이 없을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요."
+      );
+      await page.getByRole("button", { name: "비우기" }).click();
+    }
+    expect(downloads).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("clearing empties the table", async ({ page }) => {
   await page.locator("#file-input").setInputFiles([file("a.txt")]);
   await expect(page.locator("#result")).toBeVisible();

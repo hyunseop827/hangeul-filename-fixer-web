@@ -28,5 +28,6 @@ macOS 앱의 `Naming.swift`(원본은 Electron 시절 `electron/naming.ts`)와 �
 - **기본 ZIP**: 이름은 NFC UTF-8, 모든 항목에 general purpose bit 11(UTF-8 플래그). "version made by"는 새 파일은 Unix, 드롭한 ZIP에서 복사한 항목은 원본의 값 그대로.
 - **CP949 ZIP**: 이름을 CP949 바이트로, bit 11 끔, "version made by"는 MS-DOS(7-Zip은 Unix에서 만든 항목의 비UTF-8 이름을 UTF-8로 읽기 때문). CP949로 쓸 수 없는 글자는 `_`로 바꾸고 표에 경고. CP949 표는 Python `cp949` 코덱에서 만들었고 WHATWG euc-kr 색인·Microsoft bestfit949와 17,048개 모두 일치합니다.
 - 새 파일은 무압축 저장하고, 파일을 메모리에 복사하지 않고 Blob 조각으로 이어 붙입니다(수백 MB도 탭이 멈추지 않게 CRC 계산 중 16ms마다 양보). 드롭한 ZIP의 항목은 압축 데이터·CRC·시간·속성을 그대로 복사하고 이름만 새로 씁니다.
+- 다만 64KB 이하의 데이터는 읽어서 바이트로 넣습니다(만드는 ZIP 하나에 64MB까지). 조각마다 브라우저를 따로 불러야 해서, 작은 파일이 수만 개일 때는 거의 그 시간만 걸리기 때문입니다.
 - 시간은 원본 유지: DOS 시간(로컬) + 0x5455 확장 타임스탬프(UTC). ZIP64는 필요할 때만.
 - 드롭한 ZIP의 이름은 UTF-8 플래그, 0x7075 Unicode Path, 플래그 없는 UTF-8(Mac), CP949(Windows), CP437 순으로 판별하고, 한 번 깨져 저장된 이름(UTF-8을 CP949·CP437·Latin-1로 읽은 것 등)은 되돌릴 수 있으면 되돌립니다.
