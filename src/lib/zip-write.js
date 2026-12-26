@@ -12,7 +12,7 @@
 // unflagged name from a Unix-made entry as UTF-8 and only uses the Windows code page for DOS and NTFS ones. ZIP64
 // records are added only when a size, an offset or the entry count needs them (or always, with zip64: "always").
 import { blobCrc32, crc32 } from "./crc32.js";
-import { bytesOf, extraFields, max16, max32, stretchLength, stretchReader, utf8Flag, windowsHosts } from "./zip-format.js";
+import { bytesAt, bytesOf, extraFields, max16, max32, stretchLength, stretchReader, utf8Flag, windowsHosts } from "./zip-format.js";
 
 const versionMadeByUnix = (3 << 8) | 20;
 const versionMadeByDos = (0 << 8) | 20;
@@ -94,6 +94,8 @@ export async function createZip(entries, { encoding = "utf8", zip64 = "auto", si
   const parts = [];
   /** @type {Uint8Array[]} */
   const centralRecords = [];
+  /** @type {Set<Blob>} */
+  const slicedArchives = new Set();
   let offset = 0;
   // The CP949 table is loaded only for the CP949 archive.
   const encodeText = encoding === "cp949" ? (await import("./cp949.js")).encodeCp949 : (text) => new TextEncoder().encode(text);
@@ -133,8 +135,21 @@ export async function createZip(entries, { encoding = "utf8", zip64 = "auto", si
     if (fields.data) {
       parts.push(fields.data);
     }
+    if (entry.raw && fields.data && !bytes) {
+      slicedArchives.add(entry.raw.archive);
+    }
     centralRecords.push(centralRecord(values, offset));
     offset += local.length + fields.compressedSize;
+  }
+
+  // The browser reads a slice only when it saves the archive, after the page has said that it is done. If a ZIP has
+  // changed or lost its end since it was added, that has to come out before.
+  for (const archive of slicedArchives) {
+    try {
+      await bytesAt(archive, archive.size - 1, 1);
+    } catch (error) {
+      throw new ZipReadFileError(/** @type {File} */ (archive).name, error);
+    }
   }
 
   const centralSize = centralRecords.reduce((sum, record) => sum + record.length, 0);
@@ -279,31 +294,19 @@ function smallDataReader(entries, memoryLimit) {
   const read = async ({ name, blob, raw }) => {
     // Up to its first await this runs in the order of the entries, which roomLeft and readPiece rely on.
     const size = raw ? raw.compressedSize : blob?.size ?? 0;
-    if (name.endsWith("/") || size === 0) {
+    if (name.endsWith("/") || size === 0 || size > Math.min(stretchLength, roomLeft)) {
       return null;
     }
-    const isSmall = size <= Math.min(stretchLength, roomLeft);
-    if (isSmall) {
-      roomLeft -= size;
-    }
+    roomLeft -= size;
     try {
       if (!raw) {
-        return isSmall ? await bytesOf(blob) : null;
+        return await bytesOf(blob);
       }
-      const isNewArchive = raw.archive !== archive;
-      if (isNewArchive) {
+      if (raw.archive !== archive) {
         archive = raw.archive;
         readPiece = stretchReader(archive);
       }
-      if (isSmall) {
-        return (await readPiece(raw.dataOffset, size)).slice();
-      }
-      // The browser reads a slice only when it saves the archive, after the page has said that it is done. If the ZIP
-      // has changed since it was added, that has to come out before.
-      if (isNewArchive) {
-        await readPiece(raw.dataOffset, 1);
-      }
-      return null;
+      return (await readPiece(raw.dataOffset, size)).slice();
     } catch (error) {
       throw new ZipReadFileError(/** @type {File | undefined} */ (raw?.archive)?.name ?? name, error);
     }

@@ -49,13 +49,14 @@ export function crc32(data, crc = 0) {
 /**
  * The CRC-32 of a Blob or File, read as a stream so the file is never held in memory. It gives the event loop a
  * turn about every 16 ms: stream reads of a local file resolve at once, and without a break the page would not
- * repaint (or show progress) until a large file is done.
+ * repaint (or show progress) until a large file is done. A file that has become shorter or longer is an error.
  * @param {Blob} blob
  * @param {{ onBytes?: (count: number) => void, signal?: AbortSignal }} [options]
  */
 export async function blobCrc32(blob, { onBytes, signal } = {}) {
   const reader = blob.stream().getReader();
   let crc = 0;
+  let count = 0;
   let sliceStart = performance.now();
 
   try {
@@ -63,9 +64,13 @@ export async function blobCrc32(blob, { onBytes, signal } = {}) {
       signal?.throwIfAborted();
       const { done, value } = await reader.read();
       if (done) {
+        if (count !== blob.size) {
+          throw new Error(`Read ${count} bytes of ${blob.size}`);
+        }
         return crc;
       }
       crc = crc32(value, crc);
+      count += value.length;
       onBytes?.(value.length);
       if (performance.now() - sliceStart > 16) {
         await yieldToEventLoop();

@@ -186,6 +186,15 @@ describe("createZip, small data", () => {
       stream: () => new ReadableStream({ start: (controller) => controller.error(new DOMException("changed", "NotReadableError")) }),
       arrayBuffer: () => Promise.reject(new DOMException("changed", "NotReadableError"))
     });
+  /** Makes `blob` a file that has lost its end, in a browser that reads what is left: it still has its size. */
+  const shortened = (blob, left) => {
+    const rest = () => Blob.prototype.slice.call(blob, 0, Math.max(0, left));
+    return Object.assign(blob, {
+      slice: (start, end) => shortened(Blob.prototype.slice.call(blob, start, end), left - start),
+      stream: () => rest().stream(),
+      arrayBuffer: () => rest().arrayBuffer()
+    });
+  };
 
   test("the archive is the same whether data goes in as bytes, as files and slices, or both", async () => {
     const stretch = 64 * 1024;
@@ -272,15 +281,24 @@ describe("createZip, small data", () => {
     await assert.rejects(createZip(entries, { encoding: "cp949" }), ZipNameError);
   });
 
-  test("a ZIP that changed after it was added is an error, whatever the size of its entries; so is a read that comes back short", async () => {
+  test("a ZIP that changed after it was added is an error, whatever the size of its entries", async () => {
     for (const size of [10, 100_000]) {
       const archive = new File([buildRawZip([{ name: utf8("a.txt"), data: randomBytes(size) }])], "과제.zip");
       const entries = await entriesOf(archive);
       changed(archive);
       await assert.rejects(createZip(entries), (error) => error instanceof ZipReadFileError && error.entryName === "과제.zip");
     }
-    const shorter = Object.assign(new Blob(["12345"]), { arrayBuffer: async () => new ArrayBuffer(3) });
-    await assert.rejects(createZip([{ name: "a.txt", blob: shorter }]), ZipReadFileError);
+  });
+
+  test("a file or a ZIP that lost its end is an error too, even if the browser reads what is left", async () => {
+    for (const size of [10, 100_000]) {
+      await assert.rejects(createZip([{ name: "a.txt", blob: shortened(new Blob([randomBytes(size)]), size - 1) }]), ZipReadFileError);
+    }
+    const archive = new File([buildRawZip([10, 100_000].map((size) => ({ name: utf8(`${size}`), data: randomBytes(size) })))], "과제.zip");
+    const entries = await entriesOf(archive);
+    // Behind the stretch that is read for the small entry.
+    shortened(archive, 90_000);
+    await assert.rejects(createZip(entries), (error) => error instanceof ZipReadFileError && error.entryName === "과제.zip");
   });
 
   test("once it is stopped, a build of many small files reads hardly any more of them", async () => {
