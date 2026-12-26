@@ -458,7 +458,8 @@ function latestTime(node) {
 
 /** String.prototype.toWellFormed, which older Safari lacks. @param {string} text */
 function toWellFormed(text) {
-  return text.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd");
+  // A pair is found first and stays, so what else matches is a half. (Safari before 16.4 loads no file with a lookbehind.)
+  return text.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g, (match) => (match.length === 2 ? match : "\ufffd"));
 }
 
 /** @param {string} name @param {boolean} isDirectory @param {boolean} implicit @param {InputItem | null} item @returns {Node} */
