@@ -2,15 +2,13 @@
 
 도구, 설명 글, 배포까지 1단계는 끝났습니다. 사이트(<https://hangeul-filename-fixer-web.hs827.workers.dev>)는 검색 노출을 막은 채(`"indexable": false`) 올라가 있습니다. 아래는 남은 일입니다. 끝난 항목은 이 문서에서 지우고, 결과는 "결과를 적는 곳"에 반영합니다.
 
-기준: 2026년 12월 24일, main `ba83bf1`.
-
 ## 1. 확인
 
 | # | 일 | 확인 방법 | 필요한 것 | 결과를 적는 곳 |
 | --- | --- | --- | --- | --- |
-| 1.1 | Chrome + Gmail 웹에 `fixed-files.zip` 첨부 | 브라우저 자동 조작 도구 | Chrome과 거기에 연결한 자동 조작 확장, Gmail 계정 | [site/data/mail-test.json](../site/data/mail-test.json)의 "Chrome (Mac) · Gmail 웹" 줄 |
+| 1.1 | Chrome + Gmail 웹에 `fixed-files.zip` 첨부 | 브라우저 자동 조작 도구 | Chrome과 거기에 연결한 자동 조작 확장, Gmail 계정 | [site/data/mail-test.json](../site/data/mail-test.json)의 "Chrome (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip" 줄 |
 | 1.2 | Windows에서 두 ZIP 열기 | 사람이 직접 | Windows PC | `/mail-test/`의 "Windows에서 풀었을 때" 문단, 첫 화면 "궁금한 점", `/why/`·`/gmail-chrome/`의 "확인하는 중" 문구 |
-| 1.3 | Safari + Gmail 웹에 첨부 | 사람이 직접 | Safari, Gmail | mail-test.json의 "Safari (Mac) · Gmail 웹" 줄 |
+| 1.3 | Safari + Gmail 웹에 첨부 | 사람이 직접 | Safari, Gmail | mail-test.json의 "Safari (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip" 줄 |
 | 1.4 | 네이버·Daum 메일에 첨부 (선택) | 사람이 직접 | 각 메일 계정 | mail-test.json의 "네이버 메일 · Daum 메일" 줄 |
 | 1.6 | Safari에서 4GB가 넘는 파일 읽기 | Playwright WebKit으로 먼저, 그다음 실제 Safari | 4GB가 넘는 시험 파일 | 문제가 있으면 첫 화면 안내와 README |
 
@@ -39,20 +37,21 @@
 
 ## 4. 광고를 붙일 때
 
-1. 라이선스는 비상업으로 정했습니다([LICENSE](../LICENSE), 2026년 12월 24일). 라이선스는 저작권자가 다른 사람에게 주는 허락이라, 저작권자가 자기 사이트에 광고를 붙이는 것은 막지 않습니다.
-2. AdSense는 `workers.dev` 같은 남의 하위 도메인을 사이트로 받지 않을 가능성이 높아, 따로 도메인이 필요할 수 있습니다(추론). 도메인을 연결하면 `site/site.json`의 `url`(또는 Cloudflare의 `SITE_URL`)을 바꿉니다.
-3. 광고를 켜기 **전에** 처리방침을 고칩니다.
+비상업 라이선스([LICENSE](../LICENSE))는 저작권자가 다른 사람에게 주는 허락이라, 저작권자가 자기 사이트에 광고를 붙이는 것은 막지 않습니다.
+
+1. AdSense는 `workers.dev` 같은 남의 하위 도메인을 사이트로 받지 않을 가능성이 높아, 따로 도메인이 필요할 수 있습니다(추론). 도메인을 연결하면 `site/site.json`의 `url`(또는 Cloudflare의 `SITE_URL`)을 바꿉니다.
+2. 광고를 켜기 **전에** 처리방침을 고칩니다.
    - 5번: 광고 사업자의 쿠키
    - 8번: 맞춤형 광고와 거부 방법
    - 4번 국외 이전 표: 광고 사업자 추가
-4. [site/public/_headers](../site/public/_headers)의 CSP(`default-src 'none'`, `script-src 'self'`)가 외부 광고 스크립트를 막습니다. 광고 사업자가 요구하는 주소만 열어 줍니다.
-5. 광고 자리(`.ad-slot`)는 지금 설명 글의 위아래에만 있고, 첫 화면에는 없습니다. Cloudflare Web Analytics는 처리방침과 맞지 않으니 켜지 않습니다.
+3. [site/public/_headers](../site/public/_headers)의 CSP(`default-src 'none'`, `script-src 'self'`)가 외부 광고 스크립트를 막습니다. 광고 사업자가 요구하는 주소만 열어 줍니다.
+4. 광고 자리(`.ad-slot`)는 지금 설명 글의 위아래에만 있고, 첫 화면에는 없습니다. Cloudflare Web Analytics는 처리방침과 맞지 않으니 켜지 않습니다.
 
 ## 5. 작은 손질
 
 | 일 | 위치 | 메모 |
 | --- | --- | --- |
-| 첫 화면 메시지의 문체 | [src/app/collect.js](../src/app/collect.js) | "넣었습니다" 등 합쇼체를 첫 화면처럼 해요체로 바꿉니다. [e2e/tool.spec.js](../e2e/tool.spec.js)의 문구도 같이 바꿉니다 |
+| 첫 화면 메시지의 문체 | [src/app/collect.js](../src/app/collect.js) | "넣었습니다" 등 합쇼체를 첫 화면처럼 해요체로 바꿉니다. [e2e/tool.spec.js](../e2e/tool.spec.js)와 [test/review-findings.test.js](../test/review-findings.test.js)의 문구도 같이 바꿉니다 |
 | 링크 미리보기 이미지의 문구 | [scripts/make-og-image.mjs](../scripts/make-og-image.mjs) | "결과는 ZIP 하나로"는 CP949 ZIP을 켜면 두 개가 됩니다. 문구를 고치고 `node scripts/make-og-image.mjs`로 `site/public/og.jpg`를 다시 만듭니다 |
 | `/gmail-chrome/` 검색 제목 폭 | site/pages/gmail-chrome.html | 어림 폭이 약 650px라 검색 결과에서 사이트 이름이 잘릴 수 있습니다. 검색 노출을 켠 뒤 실제 모습을 보고 정합니다 |
 | 새 파일의 실행 권한 | README 또는 첫 화면 "궁금한 점" | 낱개로 넣은 파일은 브라우저가 권한을 알려 주지 않아 ZIP에 `0644`로 들어갑니다(실행 권한이 빠짐). 넣은 ZIP 안의 항목은 원래 권한을 그대로 씁니다. 고칠 수 없으니 안내할지만 정합니다 |
