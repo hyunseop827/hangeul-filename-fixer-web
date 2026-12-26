@@ -24,7 +24,6 @@ Windows 화면에서 이름이 그대로 보이는지와 브라우저로 Gmail �
 
 - 정적 사이트: HTML, CSS, JavaScript. 번들러 없이 ES 모듈을 그대로 불러오고, 웹폰트를 쓰지 않습니다.
 - 런타임 의존성 0: ZIP 읽기·쓰기, CP949 인코딩, CRC-32를 직접 구현했습니다(`src/lib/`).
-- 개발 의존성은 `@playwright/test`와 `wrangler` 둘이고 버전을 고정합니다.
 - 응답 헤더: CSP `default-src 'none'`, `script-src 'self'`, Trusted Types(`site/public/_headers`).
 - 빌드: Node 스크립트 `scripts/build.mjs`가 `site/`와 `src/`를 `dist/`로 만듭니다.
 - 테스트: `node:test` 단위 테스트, Playwright 브라우저 테스트.
@@ -32,15 +31,13 @@ Windows 화면에서 이름이 그대로 보이는지와 브라우저로 Gmail �
 
 ## 로컬에서 실행
 
-Node 22.2 이상이 필요합니다(`.nvmrc`는 22).
-
 ```bash
 npm ci
 npm run build
 npm run serve
 ```
 
-`npm run serve`가 `dist/`를 http://127.0.0.1:4173 에서 보여 줍니다. 테스트는 `npm test`, 테스트와 빌드를 한 번에 돌리려면 `npm run check`입니다.
+필요한 Node 버전, 사이트가 열리는 주소, 테스트하는 방법은 [개발과 테스트](docs/development.md#개발)에 있습니다.
 
 ## 문서
 
