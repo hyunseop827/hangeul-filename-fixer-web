@@ -57,7 +57,7 @@ npm test
 
 Cloudflare 빌드와 같은 검사(`npm test` → `npm run build`)를 한 번에 돌리려면 `npm run check`.
 
-**브라우저 E2E** — 파일 1개·여러 개·폴더(드롭·선택)·ZIP·CP949 옵션·개별 받기·300MB, 내려받은 ZIP을 검사기로 확인, 모든 페이지의 CSP 오류·외부 요청·가로 스크롤. Chromium, WebKit, 모바일 Chrome·Safari에서 돌고, Firefox는 `E2E_FIREFOX=1`일 때만 돕니다(Playwright의 Firefox 빌드가 macOS 27에서 실행되지 않음).
+**브라우저 E2E** — 파일 1개·여러 개·폴더(드롭·선택)·ZIP·CP949 옵션·개별 받기·300MB, 내려받은 ZIP을 검사기로 확인, 모든 페이지의 CSP 오류·외부 요청·가로 스크롤. Chromium과 WebKit에서 돌고(폴더 드롭·선택과 300MB는 Chromium에서만), 모바일 Chrome·Safari에서는 제목에 `@mobile`이 있는 테스트만 돕니다. Firefox는 `E2E_FIREFOX=1`일 때만 돕니다(Playwright의 Firefox 빌드가 macOS 27에서 실행되지 않음).
 
 ```bash
 npx playwright install chromium webkit
