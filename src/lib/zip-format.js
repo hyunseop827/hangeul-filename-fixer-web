@@ -14,6 +14,9 @@ export const utf8Flag = 1 << 11;
  */
 export const windowsHosts = new Set([0, 6, 10, 11, 14]);
 
+/** Read at a time where small pieces follow each other: the browser takes about as long for 64 KB as for 1 KB. */
+const stretchLength = 64 * 1024;
+
 /**
  * The extra fields of an entry with a wanted id, in order: `data`, and `bytes`, which is the data with its id and size in
  * front. A field that runs past the end stops the list.
@@ -31,4 +34,35 @@ export function* extraFields(extra, isWanted) {
     }
     position = end;
   }
+}
+
+/**
+ * Reads pieces of `blob` that mostly follow each other, none longer than a stretch: the last stretch read serves the
+ * next pieces too. A piece is a view into its stretch, so what is kept of it has to be copied.
+ * @param {Blob} blob
+ * @returns {(offset: number, length: number) => Promise<Uint8Array>}
+ */
+export function stretchReader(blob) {
+  let start = -Infinity;
+  let end = -Infinity;
+  let stretch = Promise.resolve(new Uint8Array(0));
+  return async (offset, length) => {
+    // In a damaged archive an offset can lie below zero, which Blob.slice counts from the end.
+    if (offset < 0) {
+      return bytesAt(blob, offset, length);
+    }
+    if (offset < start || offset + length > end) {
+      // Pieces far apart, as the headers of large files are, get no more than they ask for.
+      end = offset + (offset >= start && offset < start + 2 * stretchLength ? stretchLength : length);
+      start = offset;
+      stretch = bytesAt(blob, start, end - start);
+    }
+    const position = offset - start;
+    return (await stretch).subarray(position, position + length);
+  };
+}
+
+/** @param {Blob} blob @param {number} offset @param {number} length */
+export async function bytesAt(blob, offset, length) {
+  return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
 }

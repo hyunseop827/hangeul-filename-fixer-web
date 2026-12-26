@@ -440,6 +440,60 @@ print(json.dumps(True))
     assert.equal(Buffer.from(result.entries[0].data).toString(), "a");
   });
 
+  test("thousands of small entries are listed with a few reads, and each gets its own header in any order", async () => {
+    const count = 5000;
+    const entries = Array.from({ length: count }, (_, index) => ({
+      name: utf8(`자료/${10000 + index}.txt`),
+      extra: new Uint8Array([0x99, 0x99, 2, 0, index & 0xff, index >> 8]),
+      data: utf8(`내용 ${index}`)
+    }));
+    const inOrder = buildRawZip(entries);
+    // The same archive with the records of its central directory, all equally long, the other way round.
+    const reversed = inOrder.slice();
+    const end = inOrder.length - 22;
+    const recordLength = 46 + entries[0].name.length + entries[0].extra.length;
+    for (let index = 1; index <= count; index += 1) {
+      reversed.set(inOrder.subarray(end - index * recordLength, end - (index - 1) * recordLength), end - (count + 1 - index) * recordLength);
+    }
+
+    for (const [bytes, expected] of [[inOrder, entries], [reversed, entries.toReversed()]]) {
+      const archive = new Blob([bytes]);
+      let reads = 0;
+      archive.slice = (...range) => {
+        reads += 1;
+        return Blob.prototype.slice.apply(archive, range);
+      };
+      const items = await readZip(archive);
+      assert.equal(items.length, count);
+      for (const [index, { raw, error }] of items.entries()) {
+        const data = bytes.slice(raw.dataOffset, raw.dataOffset + raw.compressedSize);
+        assert.deepEqual({ error, extra: raw.localExtra, data }, { error: null, extra: expected[index].extra, data: expected[index].data });
+      }
+      assert.ok(bytes === reversed || reads < 20, `${reads} reads for ${count} entries`);
+    }
+  });
+
+  test("a local header with long extra fields is read whole", async () => {
+    // With its name, the first field just fits into what is read at once. The others do not.
+    const entries = [1016, 1017, 65_000].map((length) => {
+      const extra = new Uint8Array(randomBytes(length));
+      extra.set([0x99, 0x99, (length - 4) & 0xff, (length - 4) >> 8]);
+      return { name: utf8(`${length}.txt`), extra, data: utf8(`내용 ${length}`) };
+    });
+    const bytes = buildRawZip(entries);
+    for (const [index, { raw, error }] of (await readZip(new Blob([bytes]))).entries()) {
+      const data = bytes.slice(raw.dataOffset, raw.dataOffset + raw.compressedSize);
+      assert.deepEqual({ error, extra: raw.localExtra, data }, { error: null, extra: entries[index].extra, data: entries[index].data });
+      assert.equal(raw.localExtra.buffer.byteLength, raw.localExtra.length, "no view of a larger buffer");
+    }
+  });
+
+  test("an archive whose start is cut off loses only the entries that were there", async () => {
+    const plain = buildRawZip(["a", "b", "c"].map((name) => ({ name: utf8(`${name}.txt`), data: utf8(name) })));
+    const items = await readZip(new Blob([plain.subarray(10)]));
+    assert.deepEqual(items.map((item) => [item.path[0], item.error]), [["a.txt", "corrupt"], ["b.txt", null], ["c.txt", null]]);
+  });
+
   test("not a ZIP, or cut short", async () => {
     await assert.rejects(readZip(new Blob(["hello"])), (error) => error instanceof ZipReadError && error.code === "not-zip");
     await assert.rejects(readZip(new Blob([randomBytes(5000)])), (error) => error instanceof ZipReadError && error.code === "not-zip");
