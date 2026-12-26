@@ -57,11 +57,8 @@
       // Not kept: the choice holds on this page only.
     }
   });
-  if (document.readyState === "loading") {
-    document.addEventListener("readystatechange", show, { once: true });
-  } else {
-    show();
-  }
+  // This runs in <head>, before the menu exists; the document's state first changes once the page is parsed.
+  document.addEventListener("readystatechange", show, { once: true });
   // Picked in another tab; or picked on another page before going back to this one, which the browser may show from
   // its back/forward cache or reload with the menu's old value.
   window.addEventListener("storage", (event) => {

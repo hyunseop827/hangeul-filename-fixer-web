@@ -64,6 +64,11 @@ test("every text file is NFC and writes invisible or unstable characters as esca
   assert.deepEqual(problems, []);
 });
 
+test("no module of the site has a lookbehind: Safari before 16.4 would not load the file at all", () => {
+  const files = textFiles(join(root, "src")).filter((file) => /\(\?<[=!]/.test(readFileSync(file, "utf8")));
+  assert.deepEqual(files.map((file) => relative(root, file)), []);
+});
+
 test("the check itself sees decomposed syllables, combining marks, odd spaces and blank letters", () => {
   const syllable = String.fromCharCode(0x1112, 0x1161, 0x11ab);
   assert.ok([...syllable].every(mustBeEscaped));

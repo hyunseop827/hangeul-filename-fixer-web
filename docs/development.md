@@ -16,22 +16,22 @@ src/lib/        규칙과 ZIP (브라우저와 Node 공용, 의존성 없음)
   naming.js       파일명 규칙 (Naming.swift와 같은 결과) + 표에 쓸 변경 이유
   plan.js         폴더 트리, 충돌 번호, 제외, 경고, CP949 이름
   zip-write.js    ZIP 쓰기 (UTF-8 / CP949, ZIP64, 원본 항목 복사)
-  zip-format.js   ZIP 쓰기와 읽기가 같이 쓰는 상수와 추가 필드 해석
+  zip-format.js   ZIP 쓰기와 읽기가 같이 쓰는 상수, 추가 필드 해석, 조각 읽기
   zip-read.js     드롭한 ZIP 읽기 (Blob.slice, 압축 해제 없음)
   zip-names.js    ZIP 이름 인코딩 판별과 깨진 이름 복원
   cp949.js        CP949 인코딩·디코딩 (표는 cp949-table.js, 필요할 때만 불러옴)
   crc32.js        CRC-32 (slicing-by-8, 스트리밍)
 src/app/        도구 화면 (드롭 수집, 표, 다운로드), 모든 페이지의 화면 테마 메뉴(theme.js)
 site/           페이지(site/pages), 스타일, 정적 파일(_headers, og.jpg), 사이트 설정(site.json), 메일 표 데이터
-scripts/        빌드, 로컬 서버, ZIP 검사기, Swift 대조, 메일 왕복, 수동 확인 꾸러미, CP949 표·OG 이미지 생성
-test/           단위·ZIP 바이트·사이트·메일 스크립트 테스트 (node:test)
+scripts/        빌드, 로컬 서버, ZIP 검사기, CP949 표·OG 이미지 생성
+test/           단위·ZIP 바이트·사이트 테스트 (node:test)
 e2e/            브라우저 테스트 (Playwright)
-docs/           규칙, 개발·테스트, 배포, 메일 왕복, 사람이 직접 하는 확인, 후속 작업, README 그림(images/, 첫 화면이 바뀌면 다시 찍기)
+docs/           규칙, 개발·테스트, 배포, 사람이 직접 하는 확인, 후속 작업, README 그림(images/, 첫 화면이 바뀌면 다시 찍기)
 ```
 
 ## 개발
 
-Node 22 이상이 필요합니다(`.nvmrc`는 22).
+Node 22.2 이상이 필요합니다(`.nvmrc`는 22).
 
 ```bash
 npm ci
@@ -57,7 +57,7 @@ npm test
 
 Cloudflare 빌드와 같은 검사(`npm test` → `npm run build`)를 한 번에 돌리려면 `npm run check`.
 
-**브라우저 E2E** — 파일 1개·여러 개·폴더(드롭·선택)·ZIP·CP949 옵션·개별 받기·300MB, 내려받은 ZIP을 검사기로 확인, 모든 페이지의 CSP 오류·외부 요청·가로 스크롤. Chromium, WebKit, 모바일 Chrome·Safari에서 돌고, Firefox는 `E2E_FIREFOX=1`일 때만 돕니다(Playwright의 Firefox 빌드가 macOS 27에서 실행되지 않음).
+**브라우저 E2E** — 파일 1개·여러 개·폴더(드롭·선택)·ZIP·CP949 옵션·개별 받기·300MB, 내려받은 ZIP을 검사기로 확인, 모든 페이지의 CSP 오류·외부 요청·가로 스크롤. Chromium과 WebKit에서 돌고(폴더 드롭·선택과 300MB는 Chromium에서만), 모바일 Chrome·Safari에서는 제목에 `@mobile`이 있는 테스트만 돕니다. Firefox는 `E2E_FIREFOX=1`일 때만 돕니다(Playwright의 Firefox 빌드가 macOS 27에서 실행되지 않음).
 
 ```bash
 npx playwright install chromium webkit
@@ -73,26 +73,18 @@ npm run test:e2e
 npm run test:e2e:workers
 ```
 
-**Swift 대조** — macOS 앱의 `Naming.swift`를 직접 컴파일해 38만여 개 이름을 JavaScript 결과와 비교합니다. macOS와 Xcode가 필요하고, 앱 저장소를 GitHub에서 내려받으므로 git과 네트워크도 필요합니다(받아 둔 저장소를 쓰려면 `npm run test:swift-parity -- --repo 경로`).
-
-```bash
-npm run test:swift-parity
-```
-
 **ZIP 검사기** — 아무 ZIP이나 이 사이트의 기준으로 검사합니다. CP949 ZIP은 `--cp949`, 전체 보고서는 `--json`. (`npm run inspect-zip -- 파일`은 저장소 폴더 기준 경로로 찾으니 절대 경로를 쓰세요.)
 
 ```bash
 node scripts/zip-inspect.mjs ~/Downloads/fixed-files.zip
 ```
 
-**Lighthouse** — `npm run serve`를 켠 상태에서 Playwright가 설치한 Chromium으로 모바일 기준을 잽니다. 2026-10-19에 쟀을 때는 9개 페이지 모두 성능·접근성·권장사항·SEO 100이었습니다. 이 수치는 검색 노출 스위치(`"indexable"`)를 넣기 전에 적은 것이고 그 뒤로 고친 적이 없으니, 지금 값은 다시 재야 압니다. 지금 기본 빌드는 모든 페이지에 `noindex`가 붙어 SEO 항목이 달라질 수 있으므로, 그때와 견주려면 `INDEXABLE=true npm run build`로 만든 빌드에서 재세요.
+**Lighthouse** — `npm run serve`를 켠 상태에서 Playwright가 설치한 Chromium으로 모바일 기준을 잽니다. 지금 기본 빌드는 모든 페이지에 `noindex`가 붙어 SEO 점수가 낮게 나올 수 있으니, SEO까지 보려면 `INDEXABLE=true npm run build`로 빌드한 다음 `npm run serve`를 다시 켜고 재세요.
 
 ```bash
 CHROME_PATH="$(ls -d ~/Library/Caches/ms-playwright/chromium-*/chrome-mac*/*.app/Contents/MacOS/* | head -1)" npx lighthouse@13.5.0 http://127.0.0.1:4173/ --only-categories=performance,accessibility,best-practices,seo --view
 ```
 
-**사람이 직접 하는 확인** — Windows 화면에서 이름이 어떻게 보이는지와 브라우저로 Gmail 웹에 첨부하는 경로는 자동 테스트로 볼 수 없습니다. 순서와 준비물(`npm run manual-kit`)은 [manual-checks.md](manual-checks.md)에 있습니다.
-
-**메일 왕복** — Gmail API로 `fixed-files.zip`을 보내고 받은 메일을 검사하는 스크립트(`npm run mail-roundtrip`)의 준비와 실행 방법은 [mail-roundtrip.md](mail-roundtrip.md)에 있습니다.
+**사람이 직접 하는 확인** — Windows 화면에서 이름이 어떻게 보이는지와 브라우저로 Gmail 웹에 첨부하는 경로는 자동 테스트로 볼 수 없습니다. 순서와 준비물은 [manual-checks.md](manual-checks.md)에 있습니다.
 
 생성물 다시 만들기: CP949 표 `npm run gen:cp949`(Python 필요), OG 이미지 `node scripts/make-og-image.mjs`(Playwright Chromium 필요).

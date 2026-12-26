@@ -2,8 +2,10 @@
 import { jamoSegments } from "../lib/naming.js";
 import { exclusionHelp, exclusionLabel, formatSize, reasonHelp, reasonLabel, warningHelp, warningLabel } from "./labels.js";
 
-/** Beyond this many rows the table stops; the ZIP still has everything. */
+/** Beyond this many rows the table stops; its last row counts the rest, and what of it the ZIP leaves out. */
 const shownRowLimit = 2000;
+/** Rows nested deeper are indented no further: the indentation would push the names and labels out of the table's box. */
+const indentedDepthLimit = 16;
 
 /**
  * @param {string} tag @param {Record<string, string>} [attributes] @param {Array<Node | string>} [children]
@@ -33,9 +35,11 @@ export function renderRows(body, plan, options) {
     fragment.append(renderRow(row, options));
   }
   if (plan.rows.length > shownRowLimit) {
-    const rest = plan.rows.length - shownRowLimit;
+    const rest = plan.rows.slice(shownRowLimit);
+    const excluded = rest.filter((row) => row.excluded).length;
+    const inZip = excluded > 0 ? `제외한 ${excluded.toLocaleString("ko-KR")}개 말고는 ZIP에 모두 들어갑니다.` : "ZIP에는 모두 들어갑니다.";
     fragment.append(
-      element("tr", { class: "more" }, [element("td", { colspan: "3" }, [`외 ${rest.toLocaleString("ko-KR")}개 항목은 표에 다 보이지 않지만 ZIP에는 모두 들어갑니다.`])])
+      element("tr", { class: "more" }, [element("td", { colspan: "3" }, [`외 ${rest.length.toLocaleString("ko-KR")}개 항목은 표에 다 보이지 않지만 ${inZip}`])])
     );
   }
   body.replaceChildren(fragment);
@@ -46,23 +50,23 @@ export function renderRows(body, plan, options) {
  * @param {{ rawMode: boolean, onRawDownload: (row: import("../lib/plan.js").PlanRow) => void }} options
  */
 function renderRow(row, { rawMode, onRawDownload }) {
-  const changed = row.reasons.length > 0;
-  const classes = ["row", row.isDirectory ? "is-folder" : "is-file", row.excluded ? "is-excluded" : changed ? "is-changed" : "is-unchanged"];
-  const tr = element("tr", { class: classes.join(" ") });
+  const tr = element("tr");
+  if (row.isDirectory) tr.classList.add("is-folder");
+  if (row.excluded) tr.classList.add("is-excluded");
   // Through the CSSOM: the CSP refuses style attributes.
-  tr.style.setProperty("--depth", String(row.depth));
+  tr.style.setProperty("--depth", String(Math.min(row.depth, indentedDepthLimit)));
 
   // Original name, shown the way Windows tends to show it: separated jamo are highlighted.
   const original = element("span", { class: "name", title: row.originalPath });
   for (const segment of jamoSegments(row.originalName)) {
     original.append(segment.decomposed ? element("mark", { class: "jamo", title: "Windows에서 이렇게 풀어져 보일 수 있어요" }, [segment.display]) : segment.text);
   }
-  tr.append(element("td", { class: "original", "data-label": "원래 이름" }, [icon(row.isDirectory), original]));
+  tr.append(element("td", { class: "original" }, [icon(row.isDirectory), original]));
 
   // Fixed name.
-  const fixedCell = element("td", { class: "fixed", "data-label": "바뀐 이름" });
+  const fixedCell = element("td", { class: "fixed" });
   if (row.fixedName === null) {
-    fixedCell.append(element("span", { class: "muted" }, ["ZIP에 넣지 않음"]));
+    fixedCell.append("ZIP에 넣지 않음");
   } else {
     fixedCell.append(element("span", { class: "name", title: row.fixedPath ?? "" }, [row.fixedName]));
     if (row.cp949Path !== null) {
@@ -84,11 +88,11 @@ function renderRow(row, { rawMode, onRawDownload }) {
   tr.append(fixedCell);
 
   // Reasons, warnings, exclusion.
-  const reasons = element("td", { class: "reasons", "data-label": "바뀐 이유" });
+  const reasons = element("td", { class: "reasons" });
   const chips = element("ul", { class: "chips" });
   if (row.excluded) {
     chips.append(chip(exclusionLabel(row.excluded), exclusionHelp(row.excluded), "excluded"));
-  } else if (!changed) {
+  } else if (row.reasons.length === 0) {
     chips.append(chip("변경 없음", "이미 Windows에서 그대로 보이는 이름이라 바꾸지 않았습니다.", "unchanged"));
   }
   for (const reason of row.reasons) {

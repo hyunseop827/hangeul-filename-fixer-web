@@ -14,15 +14,11 @@ const port = Number(process.env.PORT ?? 4173);
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
-  ".png": "image/png",
   ".jpg": "image/jpeg",
-  ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
-  ".xml": "application/xml",
-  ".json": "application/json"
+  ".xml": "application/xml"
 };
 
 /** Rules of _headers: a path pattern ("/*" style) followed by indented "Name: value" lines. */
@@ -86,7 +82,7 @@ createServer((request, response) => {
     return;
   }
   const accepted = String(request.headers["accept-encoding"] ?? "");
-  const compressible = /^(text\/|application\/(json|xml)|image\/svg)/.test(String(response.getHeader("Content-Type")));
+  const compressible = /^(text\/|application\/xml|image\/svg)/.test(String(response.getHeader("Content-Type")));
   const encoding = !compressible ? null : /\bbr\b/.test(accepted) ? "br" : /\bgzip\b/.test(accepted) ? "gzip" : null;
   if (encoding) {
     response.setHeader("Content-Encoding", encoding);

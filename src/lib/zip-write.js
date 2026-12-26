@@ -1,17 +1,18 @@
 // Writes a ZIP archive as a Blob made of parts: each local header is a small Uint8Array, and each file's data is the
-// user's File itself (or a slice of a dropped ZIP), so nothing is copied into memory. Only the CRC-32 of new files is
-// computed, by streaming them once.
+// user's File itself (or a slice of a dropped ZIP), so large files are not copied into memory. Only the CRC-32 of new
+// files is computed, by streaming them once. Data of up to 64 KB goes in as bytes, 64 MB of it at most (see
+// smallDataReader).
 //
 // New files are stored, not compressed: what people attach (PDF, HWP, Office, images, ZIP) is compressed already,
 // and storing keeps a few hundred MB fast. Entries from a dropped ZIP keep their compressed bytes, method, CRC,
-// times and attributes; only the name is new.
+// times and (except in the "cp949" archive) attributes; only the name is new.
 //
 // Names: "utf8" writes UTF-8 with general purpose bit 11 on every entry; "cp949" writes CP949 bytes with bit 11 off,
 // for legacy Windows that ignores the flag. Its entries also say they were made on MS-DOS: 7-Zip reads an
 // unflagged name from a Unix-made entry as UTF-8 and only uses the Windows code page for DOS and NTFS ones. ZIP64
 // records are added only when a size, an offset or the entry count needs them (or always, with zip64: "always").
-import { blobCrc32 } from "./crc32.js";
-import { extraFields, max16, max32, utf8Flag, windowsHosts } from "./zip-format.js";
+import { blobCrc32, crc32 } from "./crc32.js";
+import { bytesAt, bytesOf, extraFields, max16, max32, stretchLength, stretchReader, utf8Flag, windowsHosts } from "./zip-format.js";
 
 const versionMadeByUnix = (3 << 8) | 20;
 const versionMadeByDos = (0 << 8) | 20;
@@ -23,6 +24,9 @@ const dosArchiveAttribute = 0x20;
 
 /** The ZIP64 sizes, the Unicode name and the Unicode comment: they describe the old header, and so are not copied. */
 const staleExtraFields = new Set([0x0001, 0x7075, 0x6375]);
+
+/** How many entries have their small data read at a time. */
+const readAhead = 16;
 
 /**
  * @typedef {object} RawZipData  An entry of another ZIP, copied as it is apart from its name.
@@ -57,11 +61,12 @@ const staleExtraFields = new Set([0x0001, 0x7075, 0x6375]);
  * @property {"auto" | "always"} [zip64]
  * @property {AbortSignal} [signal]
  * @property {(progress: { doneBytes: number, totalBytes: number }) => void} [onProgress]  while CRCs are computed
+ * @property {number} [memoryLimit]  how many bytes of small data are held in memory at most (64 MB)
  */
 
-/** A file could not be read while the archive was made (moved, changed or locked after it was added). */
+/** A file or an entry of a dropped ZIP could not be read (moved, changed or locked since it was added, or damaged). */
 export class ZipReadFileError extends Error {
-  /** @param {string} name @param {unknown} cause */
+  /** @param {string} name of the file or entry, or of the ZIP if that is what cannot be read @param {unknown} cause */
   constructor(name, cause) {
     super(`Could not read ${name}`, { cause });
     this.entryName = name;
@@ -72,7 +77,6 @@ export class ZipNameError extends Error {
   /** @param {string} name */
   constructor(name) {
     super(`This name has no CP949 spelling: ${name}`);
-    this.entryName = name;
   }
 }
 
@@ -81,7 +85,7 @@ export class ZipNameError extends Error {
  * @param {ZipOptions} [options]
  * @returns {Promise<Blob>}
  */
-export async function createZip(entries, { encoding = "utf8", zip64 = "auto", signal, onProgress } = {}) {
+export async function createZip(entries, { encoding = "utf8", zip64 = "auto", signal, onProgress, memoryLimit = 64 * 1024 * 1024 } = {}) {
   const totalBytes = entries.reduce((sum, entry) => sum + (entry.raw || !entry.blob ? 0 : entry.blob.size), 0);
   let doneBytes = 0;
   onProgress?.({ doneBytes, totalBytes });
@@ -90,17 +94,21 @@ export async function createZip(entries, { encoding = "utf8", zip64 = "auto", si
   const parts = [];
   /** @type {Uint8Array[]} */
   const centralRecords = [];
+  /** @type {Set<Blob>} */
+  const slicedArchives = new Set();
   let offset = 0;
   // The CP949 table is loaded only for the CP949 archive.
   const encodeText = encoding === "cp949" ? (await import("./cp949.js")).encodeCp949 : (text) => new TextEncoder().encode(text);
 
+  const nextSmallData = smallDataReader(entries, memoryLimit);
   for (const entry of entries) {
     signal?.throwIfAborted();
     const nameBytes = encodeName(entry.name, encodeText);
     const isDirectory = entry.name.endsWith("/");
+    const bytes = await nextSmallData();
     const fields = entry.raw
-      ? rawFields(entry.raw, isDirectory)
-      : await newFields(entry, isDirectory, {
+      ? rawFields(entry.raw, isDirectory, bytes)
+      : await newFields(entry, isDirectory, bytes, {
           signal,
           onBytes: (count) => {
             doneBytes += count;
@@ -127,8 +135,21 @@ export async function createZip(entries, { encoding = "utf8", zip64 = "auto", si
     if (fields.data) {
       parts.push(fields.data);
     }
+    if (entry.raw && fields.data && !bytes) {
+      slicedArchives.add(entry.raw.archive);
+    }
     centralRecords.push(centralRecord(values, offset));
     offset += local.length + fields.compressedSize;
+  }
+
+  // The browser reads a slice only when it saves the archive, after the page has said that it is done. If a ZIP has
+  // changed or lost its end since it was added, that has to come out before.
+  for (const archive of slicedArchives) {
+    try {
+      await bytesAt(archive, archive.size - 1, 1);
+    } catch (error) {
+      throw new ZipReadFileError(/** @type {File} */ (archive).name, error);
+    }
   }
 
   const centralSize = centralRecords.reduce((sum, record) => sum + record.length, 0);
@@ -254,11 +275,64 @@ function encodeName(name, encodeText) {
 }
 
 /**
+ * Reads small data, up to a stretch an entry, to go into the archive as bytes. Left as files or slices, each would cost
+ * the browser a call when it is read and another when the archive is saved, and with thousands of them nearly all of
+ * the time goes into these calls. It reads ahead of the loop that writes the entries, several entries at a time.
+ * @param {ZipEntry[]} entries
+ * @param {number} memoryLimit
+ * @returns {() => Promise<Uint8Array | null>}  called for each entry in turn: its data, or null when it has none or it
+ *   stays a file or a slice (larger data, and what is beyond the limit)
+ */
+function smallDataReader(entries, memoryLimit) {
+  let roomLeft = memoryLimit;
+  /** @type {Blob | undefined} */
+  let archive;
+  /** @type {ReturnType<typeof stretchReader>} */
+  let readPiece;
+
+  /** @param {ZipEntry} entry @returns {Promise<Uint8Array | null>} */
+  const read = async ({ name, blob, raw }) => {
+    // Up to its first await this runs in the order of the entries, which roomLeft and readPiece rely on.
+    const size = raw ? raw.compressedSize : blob?.size ?? 0;
+    if (name.endsWith("/") || size === 0 || size > Math.min(stretchLength, roomLeft)) {
+      return null;
+    }
+    roomLeft -= size;
+    try {
+      if (!raw) {
+        return await bytesOf(blob);
+      }
+      if (raw.archive !== archive) {
+        archive = raw.archive;
+        readPiece = stretchReader(archive);
+      }
+      return (await readPiece(raw.dataOffset, size)).slice();
+    } catch (error) {
+      throw new ZipReadFileError(/** @type {File | undefined} */ (raw?.archive)?.name ?? name, error);
+    }
+  };
+
+  let next = 0;
+  /** @type {Array<Promise<Uint8Array | null>>} */
+  const ahead = [];
+  return () => {
+    for (; next < entries.length && ahead.length < readAhead; next += 1) {
+      const reading = read(entries[next]);
+      // An error is thrown when the entry's turn comes, if it comes at all.
+      reading.catch(() => {});
+      ahead.push(reading);
+    }
+    return ahead.shift();
+  };
+}
+
+/**
  * @param {ZipEntry} entry
  * @param {boolean} isDirectory
+ * @param {Uint8Array | null} bytes  the data, if it is small
  * @param {{ signal?: AbortSignal, onBytes: (count: number) => void }} reading
  */
-async function newFields(entry, isDirectory, reading) {
+async function newFields(entry, isDirectory, bytes, reading) {
   const lastModified = entry.lastModified ?? Date.now();
   const { dosTime, dosDate } = toDosDateTime(lastModified);
   const timestamp = extendedTimestamp(lastModified);
@@ -266,7 +340,10 @@ async function newFields(entry, isDirectory, reading) {
   const size = blob?.size ?? 0;
 
   let crc = 0;
-  if (blob) {
+  if (bytes) {
+    crc = crc32(bytes);
+    reading.onBytes(size);
+  } else if (blob) {
     try {
       crc = await blobCrc32(blob, reading);
     } catch (error) {
@@ -279,7 +356,7 @@ async function newFields(entry, isDirectory, reading) {
   }
 
   return {
-    data: blob,
+    data: bytes ?? blob,
     crc32: crc,
     compressedSize: size,
     uncompressedSize: size,
@@ -299,15 +376,16 @@ async function newFields(entry, isDirectory, reading) {
 /**
  * @param {RawZipData} raw
  * @param {boolean} isDirectory
+ * @param {Uint8Array | null} bytes  the data, if it is small
  */
-function rawFields(raw, isDirectory) {
+function rawFields(raw, isDirectory, bytes) {
   // A folder has no data to decrypt, so an encryption flag on one does not matter.
   if (raw.flags & 1 && !isDirectory) {
     throw new Error("Encrypted entries cannot be copied");
   }
 
   return {
-    data: isDirectory || raw.compressedSize === 0 ? undefined : raw.archive.slice(raw.dataOffset, raw.dataOffset + raw.compressedSize),
+    data: bytes ?? (isDirectory || raw.compressedSize === 0 ? undefined : raw.archive.slice(raw.dataOffset, raw.dataOffset + raw.compressedSize)),
     crc32: isDirectory ? 0 : raw.crc32,
     compressedSize: isDirectory ? 0 : raw.compressedSize,
     uncompressedSize: isDirectory ? 0 : raw.uncompressedSize,

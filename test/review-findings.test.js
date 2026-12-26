@@ -68,7 +68,7 @@ describe("garbled names (correctness 4)", () => {
     }
   });
 
-  test("CP949 read as Latin-1 or as CP437 is still put back", () => {
+  test("CP949 read as Latin-1 is still put back", () => {
     const bytes = cp949("과제 보고서.hwp");
     const latin1 = String.fromCharCode(...bytes);
     assert.equal(latin1, "°úÁ¦ º¸°í¼\u00ad.hwp");
@@ -240,7 +240,7 @@ describe("the planner (correctness 8, 9, 10; macOS 2, 4, 5; Windows 2, 5)", () =
 
   test("a repaired name says so", () => {
     const plan = makePlan([{ path: ["과제.hwp"], blob: new Blob([]), pathInfo: [{ encoding: "utf8-flag", repaired: "latin1-cp949" }] }]);
-    assert.deepEqual(plan.rows[0].reasons, [{ code: "repaired", how: "latin1-cp949" }]);
+    assert.deepEqual(plan.rows[0].reasons, [{ code: "repaired" }]);
   });
 
   test('"._x" is left out only next to "x"; a "._" name of its own stays', () => {
@@ -372,7 +372,7 @@ describe("second review: the fixes themselves", () => {
       { encoding: "utf8-flag", repaired: "latin1-cp949" }
     ]);
     const rows = makePlan(items).rows;
-    assert.deepEqual(rows.map((row) => row.reasons), [[], [{ code: "repaired", how: "latin1-cp949" }]]);
+    assert.deepEqual(rows.map((row) => row.reasons), [[], [{ code: "repaired" }]]);
   });
 
   test("ZIP64 whose end record carries extensible data, with data in front of the archive", async () => {
@@ -464,7 +464,7 @@ describe("third review: repairs on whole paths, unknown systems, ZIP64 fallbacks
       { path: [`${long}.txt`], blob: new Blob(["1"]) },
       { path: [`${long.toUpperCase()}.txt`], blob: new Blob(["2"]) }
     ]);
-    assert.deepEqual(plan.rows[1].excluded, { code: "too-long", hidden: 0 });
+    assert.deepEqual(plan.rows[1].excluded, { code: "too-long" });
     assert.deepEqual(inspectZip(await bytesOf(await createZip(plan.entries))).errors, []);
   });
 });
@@ -499,7 +499,7 @@ describe("fourth review", () => {
       ],
       { cp949: true, replaceNonCp949 }
     );
-    assert.deepEqual(plan.rows[1].excluded, { code: "too-long", hidden: 0 });
+    assert.deepEqual(plan.rows[1].excluded, { code: "too-long" });
     await createZip(/** @type {any[]} */ (plan.cp949Entries), { encoding: "cp949" });
     await createZip(plan.entries);
   });
@@ -579,6 +579,16 @@ describe("fifth review", () => {
         { kind: "files", items: [{ path: ["과제.zip"], blob: file, size: file.size, lastModified: 0 }] },
         { kind: "error", name: "과제.zip", message }
       ]);
+    }
+  });
+
+  test("a ZIP with nothing in it gets a note, alone and next to other files", async () => {
+    const memo = new File(["x"], "메모.txt", { lastModified: 0 });
+    const note = { kind: "error", name: "빈.zip", message: "비어 있는 ZIP이라 넣을 파일이 없어요." };
+    for (const entries of [[], [{ name: utf8("./") }]]) {
+      const zip = new File([buildRawZip(entries)], "빈.zip", { lastModified: 0 });
+      assert.deepEqual(await sourcesFromInput([zip]), [note]);
+      assert.deepEqual((await sourcesFromInput([zip, memo])).slice(1), [note]);
     }
   });
 
@@ -686,5 +696,29 @@ describe("fifth review", () => {
         assert.deepEqual([imported.status, imported.stdout, imported.stderr], [0, "imported\n", ""]);
       }
     });
+  });
+});
+
+describe("crafted ZIPs", () => {
+  /** What the page makes of the dropped files. @param {File[]} files */
+  const planOf = async (...files) => makePlan(combineSources(await sourcesFromInput(files)));
+
+  test("a name with as many folders as a ZIP can say, 32,767, gets a list; what else is in the ZIP is taken", async () => {
+    const name = utf8(`${"a/".repeat(32_767)}f`);
+    assert.equal(name.length, 0xffff);
+    const plan = await planOf(new File([buildRawZip([{ name, data: utf8("x") }, { name: utf8("a/과제.hwp"), data: utf8("hwp") }])], "깊은 폴더.zip"));
+
+    assert.deepEqual(plan.rows.filter((row) => row.excluded).map((row) => [row.depth, row.excluded]), [[256, { code: "too-deep" }]]);
+    const { entries, errors } = inspectZip(await bytesOf(await createZip(plan.entries)));
+    assert.deepEqual(errors, []);
+    assert.deepEqual([entries.length, entries.at(-1).name], [257, "a/과제.hwp"]);
+  });
+
+  test('a file entry called "." or ".." has no name: it is left out, whether the ZIP comes alone or next to other files', async () => {
+    // "./" is no such file: some tools write it for the folder all the others are in.
+    const entries = [".", "..", "a.txt", "./"].map((name) => ({ name: utf8(name), data: name.endsWith("/") ? undefined : utf8("x") }));
+    const zip = new File([buildRawZip(entries)], "과제.zip");
+    assert.deepEqual((await planOf(zip)).rows.map((row) => row.fixedPath), ["a.txt"]);
+    assert.deepEqual((await planOf(zip, new File(["x"], "memo.txt"))).rows.map((row) => row.fixedPath), ["memo.txt", "과제", "과제/a.txt"]);
   });
 });

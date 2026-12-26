@@ -7,13 +7,15 @@
 //
 // The output folder is replaced whole. So the build only takes a folder that does not exist yet, is empty, or holds an
 // earlier build (it has assets/js/lib/naming.js), and never the repository, a folder that contains it, or a folder
-// inside src/ or site/. With anything else it stops before it deletes a file.
+// inside src/ or site/. With anything else it stops before it deletes a file. A build that was stopped half way must
+// leave such a folder as well: so naming.js is the last file deleted and the first one copied, and the empty folders on
+// the way to it, all there is in between, count as empty.
 //
-// - site/pages/**/*.html are page bodies. Each starts with a JSON block between "---" lines and is wrapped in the
-//   layout below. site/pages/index.html becomes /, site/pages/why.html (or why/index.html) becomes /why/; two files
-//   for one address fail the build. Metadata: title, description, type ("tool", "article" or "page"), nav (short
-//   name for menus), published and updated (YYYY-MM-DD), script (a module under src/), file (an output file name
-//   instead of /path/index.html, for 404.html), noindex.
+// - site/pages/*.html are page bodies. Each starts with a JSON block between "---" lines and is wrapped in the
+//   layout below. site/pages/index.html becomes /, site/pages/why.html becomes /why/; a page in a folder there stops
+//   the build. Metadata: title, description, type ("tool", "article" or "page"), nav (short name for menus),
+//   published and updated (YYYY-MM-DD), script (a module under src/), file (an output file name instead of
+//   /path/index.html, for 404.html; the build stops if two pages have the same), noindex.
 // - Articles get the article frame: ad slots above and below, the date, a box leading to the tool, other articles.
 //   A "page" gets the same column without those; the tool page is written whole.
 // - "<!-- mail-test-table -->" in a page is replaced by the table of site/data/mail-test.json,
@@ -22,8 +24,8 @@
 // - Every page's header has the theme menu (자동, 라이트, 다크) of src/app/theme.js, a classic script in <head> that
 //   applies the stored choice before the page is drawn. Without JavaScript the menu would do nothing, so
 //   site/styles/noscript.css hides it.
-// - Every page gets a canonical URL, Open Graph and Twitter tags, and JSON-LD; sitemap.xml and robots.txt are
-//   written from the same list.
+// - Every page gets Open Graph and Twitter tags, and every page without "noindex" a canonical URL and JSON-LD. The
+//   same pages are in sitemap.xml, which robots.txt names.
 // - "indexable": false in site/site.json keeps the whole site out of search engines (while the articles are being
 //   proofread): every page gets a noindex meta tag and every response an X-Robots-Tag header, and there is no
 //   sitemap. robots.txt still allows crawling, or crawlers could not see the noindex. Set it to true to publish.
@@ -33,7 +35,7 @@
 //   parallel. There is no web font: Korean system fonts render at once, and a Korean web font delayed the first
 //   paint by seconds on a phone.
 // - Internal links are checked; a link to a file that does not exist fails the build.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -79,17 +81,22 @@ const themeSwitch = `<div class="theme-switch">
  * @typedef {PageMeta & { path: string, body: string, source: string }} Page
  */
 
-rmSync(dist, { recursive: true, force: true });
-mkdirSync(join(dist, "assets", "js"), { recursive: true });
+clearOutputFolder();
+mkdirSync(join(dist, "assets", "js", "lib"), { recursive: true });
 
-cpSync(join(root, "src", "lib"), join(dist, "assets", "js", "lib"), { recursive: true });
+// naming.js first (see above). force: false leaves it alone after that: to replace a file, cpSync may delete it first.
+copyFileSync(join(root, "src", "lib", "naming.js"), join(dist, "assets", "js", "lib", "naming.js"));
+cpSync(join(root, "src", "lib"), join(dist, "assets", "js", "lib"), { recursive: true, force: false });
 cpSync(join(root, "src", "app"), join(dist, "assets", "js", "app"), { recursive: true });
 cpSync(join(site, "styles"), join(dist, "assets"), { recursive: true });
 cpSync(join(site, "public"), dist, { recursive: true });
 
-const pages = listFiles(join(site, "pages"))
-  .filter((file) => file.endsWith(".html"))
-  .map(readPage);
+const pageFiles = readdirSync(join(site, "pages"), { recursive: true }).filter((name) => name.endsWith(".html"));
+const nested = pageFiles.find((name) => dirname(name) !== ".");
+if (nested) {
+  throw new Error(`${join("site", "pages", nested)} is in a folder; a page has to be directly in site/pages/`);
+}
+const pages = pageFiles.map((name) => readPage(join(site, "pages", name)));
 const byPath = new Map();
 for (const page of pages) {
   const key = page.file ?? page.path;
@@ -136,12 +143,8 @@ function readPage(file) {
   }
   /** @type {PageMeta} */
   const meta = JSON.parse(match[1]);
-  const segments = relative(join(site, "pages"), file).split(sep);
-  const last = /** @type {string} */ (segments.pop()).replace(/\.html$/, "");
-  if (last !== "index") {
-    segments.push(last);
-  }
-  const path = `/${segments.map((segment) => `${segment}/`).join("")}`;
+  const name = basename(file, ".html");
+  const path = name === "index" ? "/" : `/${name}/`;
   return { ...meta, path, body: source.slice(match[0].length).trim(), source: file };
 }
 
@@ -281,11 +284,12 @@ function sitemap() {
 }
 
 /**
- * @param {{ updated: string, rows: Array<{ browser: string, service: string, attached: string, result: "ok" | "broken" | "failed" | "pending", evidence: "manual" | "script" | "inference", checked: string, note?: string }> }} data
+ * @param {{ updated: string, rows: Array<{ browser: string, service: string, attached: string, result: "ok" | "broken" | "failed" | "pending", evidence: "manual" | "script", checked: string, note?: string }> }} data
  */
 function mailTestTable(data) {
   const results = { ok: "정상", broken: "깨짐", failed: "검사 실패", pending: "확인 예정" };
-  const evidence = { manual: "사람이 직접", script: "메일 왕복 스크립트", inference: "추론" };
+  // "script" was a mail script that is gone; the row of 2026-10-19, checked with its code, keeps the label.
+  const evidence = { manual: "사람이 직접", script: "메일 왕복 스크립트" };
   const rows = data.rows.map(
     (row) => `<tr class="result-${row.result}">
   <td>${escapeHtml(row.browser)}</td>
@@ -389,15 +393,15 @@ function siteOrigin(address) {
 
 /**
  * The folder the site is built into: dist/, or DIST_DIR (from the repository when it is not an absolute path). The
- * build deletes that folder before it writes, so a folder that is not its to delete stops the build here (see the
- * rule at the top of this file).
+ * build deletes what is in that folder before it writes, so a folder that is not its to delete stops the build here
+ * (see the rule at the top of this file).
  * @param {string} setting
  */
 function outputFolder(setting) {
   const folder = resolve(root, setting);
   /** @param {string} why */
   const refusal = (why) =>
-    new Error(`Not building into ${folder}: ${why}. The build deletes its output folder first, so it takes only a folder that is new, empty or an earlier build (DIST_DIR chooses another one).`);
+    new Error(`Not building into ${folder}: ${why}. The build deletes what is in its output folder, so it takes only a folder that is new, empty or an earlier build (DIST_DIR chooses another one).`);
 
   // Real paths: a symbolic link or another spelling of a path does not hide where the folder is.
   const target = realPath(folder);
@@ -414,14 +418,40 @@ function outputFolder(setting) {
   if (!statSync(folder).isDirectory()) {
     throw refusal("it is not a folder");
   }
-  // src/lib is the first thing a build copies, so a build that failed later is recognized as well. A build that
-  // stopped before that, while it deleted the earlier build or just after, is not: hence the hint in the message.
-  const names = readdirSync(folder);
-  if (names.length > 0 && !existsSync(join(folder, "assets", "js", "lib", "naming.js"))) {
+  if (!existsSync(join(folder, "assets", "js", "lib", "naming.js")) && hasContent(folder)) {
+    const names = readdirSync(folder);
     const shown = `${names.slice(0, 3).join(", ")}${names.length > 3 ? ", ..." : ""}`;
-    throw refusal(`it has content that is not an earlier build of this site (${shown}); if an interrupted build left it, delete the folder yourself`);
+    throw refusal(`it has content that is not an earlier build of this site (${shown})`);
   }
   return folder;
+}
+
+/**
+ * True when the folder holds anything but the empty folders a stopped build can leave: assets, js in it, lib in that.
+ * @param {string} folder @param {string[]} [left] @returns {boolean}
+ */
+function hasContent(folder, [name, ...inside] = ["assets", "js", "lib"]) {
+  return readdirSync(folder, { withFileTypes: true }).some((entry) => entry.name !== name || !entry.isDirectory() || hasContent(join(folder, name), inside));
+}
+
+/**
+ * Deletes what is in the output folder, assets/js/lib/naming.js last (the rule at the top of this file says why). A link
+ * is deleted and never followed, also when it is the output folder itself or on the way to that file.
+ */
+function clearOutputFolder() {
+  let path = dist;
+  for (const last of ["assets", "js", "lib", "naming.js"]) {
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+      break;
+    }
+    for (const name of readdirSync(path)) {
+      if (name !== last) {
+        rmSync(join(path, name), { recursive: true, force: true });
+      }
+    }
+    path = join(path, last);
+  }
+  rmSync(path, { recursive: true, force: true });
 }
 
 /** The path with symbolic links followed, as far as it exists. @param {string} path @returns {string} */
@@ -449,13 +479,6 @@ function link(path, text, current) {
 function koreanDate(date) {
   const [year, month, day] = date.split("-").map(Number);
   return `${year}년 ${month}월 ${day}일`;
-}
-
-/** @param {string} folder @returns {string[]} */
-function listFiles(folder) {
-  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? listFiles(join(folder, entry.name)) : [join(folder, entry.name)]
-  );
 }
 
 /** @param {string} text */

@@ -213,6 +213,25 @@ test("a ZIP next to other files goes into a folder named after it", async ({ pag
   expect(report.entries.map((entry) => entry.name)).toEqual(["other.txt", "묶음/", "묶음/inside.txt"]);
 });
 
+test("folders nested thousands deep in a ZIP are left out and shown as such; the rest is taken", async ({ page }) => {
+  const zip = buildRawZip([
+    { name: Buffer.from("과제.hwp"), flags: 0x800, data: Buffer.from("hwp") },
+    { name: Buffer.from(`${"a/".repeat(32_767)}f`), data: Buffer.from("x") }
+  ]);
+  await page.locator("#file-input").setInputFiles([{ name: "깊은 폴더.zip", mimeType: "application/zip", buffer: Buffer.from(zip) }]);
+  await expect(page.locator("#summary")).toContainText("파일 1개 · 폴더 256개");
+  await expect(page.locator("#summary")).toContainText("제외 1개");
+  expect((await tableRows(page)).at(-1)).toEqual(["a", "ZIP에 넣지 않음", "제외: 폴더가 너무 깊음"]);
+  // The indentation does not push the row out of the table's box, which would hide it.
+  expect(await page.locator(".table-wrap").evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+  await page.getByRole("button", { name: "제외: 폴더가 너무 깊음" }).click();
+  await expect(page.locator(".chip-help")).toContainText("256단계");
+
+  const report = inspect((await download(page))["fixed-files.zip"]);
+  expect(report.entries).toHaveLength(257);
+  expect(report.entries[0].name).toBe("과제.hwp");
+});
+
 test("a file that only looks like a ZIP goes in as a file, with a note", async ({ page }) => {
   await page.locator("#file-input").setInputFiles([file("가짜.zip", "not a zip")]);
   await expect(page.locator("#messages")).toContainText("ZIP으로 읽을 수 없어 파일 그대로 넣었습니다");
@@ -272,6 +291,105 @@ test("a deflated entry of a dropped ZIP can be downloaded on its own", async ({ 
   await page.getByRole("button", { name: "파일 그대로 받기 (메일 첨부에는 비추천)" }).click();
   const [item] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "notes.txt 그대로 받기" }).click()]);
   expect(readFileSync(await item.path(), "utf8")).toBe(text);
+});
+
+test("an entry that cannot be taken out of a dropped ZIP says why", async ({ page }) => {
+  const { deflateRawSync, crc32 } = await import("node:zlib");
+  const data = Buffer.from("deflated ".repeat(100));
+  const deflated = deflateRawSync(data);
+  const entry = (name, method, bytes) => ({ name: Buffer.from(name), method, data: bytes, crc: crc32(data) >>> 0, uncompressedSize: data.length });
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-entry-"));
+  try {
+    const zip = join(root, "a.zip");
+    writeFileSync(zip, buildRawZip([entry("bzip2.txt", 12, deflated), entry("damaged.txt", 8, Buffer.alloc(deflated.length, 0xff)), entry("notes.txt", 8, deflated), entry("stored.txt", 0, data)]));
+    await page.locator("#file-input").setInputFiles(zip);
+    await page.getByRole("button", { name: "파일 그대로 받기 (메일 첨부에는 비추천)" }).click();
+    const unreadable = "넣은 ZIP에서 꺼내지 못했어요. ZIP이 넣은 뒤에 바뀌었거나 옮겨졌거나, 손상됐을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요.";
+
+    await page.getByRole("button", { name: "bzip2.txt 그대로 받기" }).click();
+    await expect(page.locator("#messages")).toHaveText("bzip2.txt: 이 압축 방식은 브라우저에서 풀 수 없어요. ZIP으로 받아 주세요.");
+    await page.getByRole("button", { name: "damaged.txt 그대로 받기" }).click();
+    await expect(page.locator("#messages")).toHaveText(`damaged.txt: ${unreadable}`);
+    rmSync(zip);
+    for (const name of ["notes.txt", "stored.txt"]) {
+      await page.getByRole("button", { name: `${name} 그대로 받기` }).click();
+      await expect(page.locator("#messages")).toHaveText(`${name}: ${unreadable}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a new file that is gone when it is downloaded on its own is named in a message, and no download starts", async ({ page }) => {
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-gone-"));
+  try {
+    const path = join(root, "과제.hwp");
+    writeFileSync(path, "data");
+    await page.locator("#file-input").setInputFiles(path);
+    await page.getByRole("button", { name: "파일 그대로 받기 (메일 첨부에는 비추천)" }).click();
+    let downloads = 0;
+    page.on("download", () => {
+      downloads += 1;
+    });
+    rmSync(path);
+    await page.getByRole("button", { name: "과제.hwp 그대로 받기" }).click();
+    await expect(page.locator("#messages")).toHaveText("‘과제.hwp’ 파일을 읽지 못했어요. 넣은 뒤에 바뀌었거나 옮겨졌거나, 읽을 권한이 없을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요.");
+    expect(downloads).toBe(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a ZIP moved away after it was added ends in a message, not in a download that breaks off", async ({ page }) => {
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-moved-"));
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item));
+  try {
+    for (const size of [10, 100_000]) {
+      const zip = join(root, "과제.zip");
+      writeFileSync(zip, buildRawZip([{ name: Buffer.from("notes.txt"), data: Buffer.alloc(size, 65) }]));
+      await page.locator("#file-input").setInputFiles(zip);
+      await expect(page.locator("#summary")).toContainText("파일 1개");
+      rmSync(zip);
+      await page.getByRole("button", { name: "정리된 파일 받기(ZIP)" }).click();
+      await expect(page.locator("#messages")).toHaveText(
+        "‘과제.zip’ 파일을 읽지 못했어요. 넣은 뒤에 바뀌었거나 옮겨졌거나, 읽을 권한이 없을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요."
+      );
+      await page.getByRole("button", { name: "비우기" }).click();
+    }
+    expect(downloads).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a second download reads the files again: one that is gone by then is named in a message", async ({ page }) => {
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-second-"));
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item.suggestedFilename()));
+  const download = page.getByRole("button", { name: "정리된 파일 받기(ZIP)" });
+  try {
+    const data = Buffer.alloc(100_000, 65);
+    for (const [name, bytes] of [["과제.zip", buildRawZip([{ name: Buffer.from("notes.txt"), data }])], ["과제.hwp", data]]) {
+      const path = join(root, name);
+      writeFileSync(path, bytes);
+      await page.locator("#file-input").setInputFiles(path);
+      for (const _ of [1, 2]) {
+        const [item] = await Promise.all([page.waitForEvent("download"), download.click()]);
+        await item.path();
+        await expect(download).toBeEnabled();
+      }
+      rmSync(path);
+      await download.click();
+      await expect(page.locator("#messages")).toHaveText(
+        `‘${name}’ 파일을 읽지 못했어요. 넣은 뒤에 바뀌었거나 옮겨졌거나, 읽을 권한이 없을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요.`
+      );
+      await page.getByRole("button", { name: "비우기" }).click();
+    }
+    expect(downloads).toEqual(Array(4).fill("fixed-files.zip"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("clearing empties the table", async ({ page }) => {
@@ -364,6 +482,43 @@ test("after clearing, focus goes back to the file picker button", async ({ page 
   await page.locator("#file-input").setInputFiles([file("a.txt")]);
   await page.getByRole("button", { name: "비우기" }).click();
   await expect(page.getByRole("button", { name: "파일 선택" })).toBeFocused();
+});
+
+test("after going to another page and back, the CP949 box says what the next download gives", async ({ page }) => {
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await page.locator("#cp949-option").check();
+  await page.goto("/why/");
+  await page.goBack();
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  const ticked = await page.locator("#cp949-option").isChecked();
+  await page.getByRole("button", { name: "정리된 파일 받기(ZIP)" }).click();
+  await expect(page.locator("#messages")).toContainText("fixed-files.zip을 받았어요");
+  await expect(page.getByText("fixed-files-cp949.zip도 받았어요")).toHaveCount(ticked ? 1 : 0);
+});
+
+test("a table that stops at 2,000 rows says how many of the rest the ZIP leaves out", async ({ page }) => {
+  const names = [...Array.from({ length: 2001 }, (_, index) => `${10_000 + index}.txt`), "z/.DS_Store"];
+  const zip = buildRawZip(names.map((name) => ({ name: Buffer.from(name) })));
+  await page.locator("#file-input").setInputFiles([{ name: "a.zip", mimeType: "application/zip", buffer: Buffer.from(zip) }]);
+  await expect(page.locator("#result-rows tr").last()).toHaveText("외 3개 항목은 표에 다 보이지 않지만 제외한 1개 말고는 ZIP에 모두 들어갑니다.");
+});
+
+test("after a download the button has the focus again, and an Enter key held down gives one download", async ({ page }) => {
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  let downloads = 0;
+  page.on("download", () => {
+    downloads += 1;
+  });
+  const button = page.getByRole("button", { name: "정리된 파일 받기(ZIP)" });
+  await button.focus();
+  await page.keyboard.down("Enter");
+  await expect(page.locator("#messages")).toContainText("fixed-files.zip을 받았어요");
+  await expect(button).toBeFocused();
+  // A second "down" of a key that is still down is a repeat.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.waitForTimeout(300);
+  expect(downloads).toBe(1);
 });
 
 /** A file of `megabytes` MB with an NFD name, in a new temporary folder. */
@@ -490,4 +645,151 @@ test("pressing 받기 while the CP949 table loads, then 비우기, downloads not
   await page.waitForTimeout(2500);
   expect(downloads).toBe(0);
   await expect(page.locator("#result")).toBeHidden();
+});
+
+test("받기 pressed while the CP949 table loads gives nothing when the table cannot be loaded, and the note stays", async ({ page }) => {
+  let failTable = () => {};
+  const pressed = new Promise((resolve) => {
+    failTable = () => resolve(undefined);
+  });
+  await page.route("**/cp949.js", async (route) => {
+    await pressed;
+    await route.abort();
+  });
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item.suggestedFilename()));
+
+  const option = page.getByLabel("구형 Windows용(CP949) ZIP도 함께 받기");
+  const button = page.getByRole("button", { name: "정리된 파일 받기(ZIP)" });
+  await option.check();
+  await button.click();
+  failTable();
+  await expect(option).not.toBeChecked();
+  await expect(button).toBeEnabled();
+  await page.waitForTimeout(500);
+  expect(downloads).toEqual([]);
+  await expect(page.locator("#messages")).toHaveText("구형 Windows용 표를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 켜 주세요.");
+
+  // Pressed again, now without the option, it gives the ordinary ZIP.
+  await button.click();
+  await expect.poll(() => downloads).toEqual(["fixed-files.zip"]);
+  // The browser reports the request this test aborted on its console.
+  errors = [];
+});
+
+test("a CP949 table that cannot be loaded does not hide the note that a ZIP was left out", async ({ page }) => {
+  let failTable = () => {};
+  const noted = new Promise((resolve) => {
+    failTable = () => resolve(undefined);
+  });
+  await page.route("**/zip-read.js", (route) => route.abort());
+  await page.route("**/cp949.js", async (route) => {
+    await noted;
+    await route.abort();
+  });
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await page.locator("#cp949-option").check();
+  await page.locator("#file-input").setInputFiles([file("과제.zip")]);
+  const messages = page.locator("#messages");
+  await expect(messages).toContainText("과제.zip: ZIP을 여는 기능을 불러오지 못해 넣지 않았어요.");
+  failTable();
+  await expect(messages).toContainText("구형 Windows용 표를 불러오지 못했어요.");
+  await expect(messages).toContainText("과제.zip: ZIP을 여는 기능을 불러오지 못해 넣지 않았어요.");
+  // The browser reports the requests this test aborted on its console.
+  errors = [];
+});
+
+/**
+ * Loads the page again with a planner that fails for a file called "boom.txt", and for one called "no-cp949.txt" with
+ * the CP949 option; its list with an "undrawable.txt" cannot be drawn. (No real input is known that does this.)
+ * @param {import("@playwright/test").Page} page
+ */
+async function loadWithFailingPlanner(page) {
+  const planner = readFileSync(new URL("../src/lib/plan.js", import.meta.url), "utf8").replace("export function makePlan(", "function makeRealPlan(");
+  const failing = `
+export function makePlan(items, options) {
+  const has = (name) => items.some((item) => item.path.at(-1) === name);
+  if (has("boom.txt") || (options.cp949 && has("no-cp949.txt"))) throw new Error("no list");
+  const plan = makeRealPlan(items, options);
+  if (has("undrawable.txt")) plan.rows.at(-1).originalName = null;
+  return plan;
+}`;
+  await page.route("**/plan.js", (route) => route.fulfill({ contentType: "text/javascript", body: planner + failing }));
+  await page.goto("/");
+}
+const listFailed = "목록을 만들지 못해서 방금 파일을 넣거나 옵션을 바꾼 것을 취소했어요. 파일을 나눠서 넣어 보고, 그래도 안 되면 페이지를 새로 고쳐 주세요.";
+
+test("files the list cannot be made with are left out with a message; the list before and later files work", async ({ page }) => {
+  const thrown = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
+  await loadWithFailingPlanner(page);
+
+  // As the first thing put in.
+  await page.locator("#file-input").setInputFiles([file("boom.txt")]);
+  await expect(page.locator("#messages")).toHaveText(listFailed);
+  await expect(page.locator("#result")).toBeHidden();
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  await expect(page.locator("#messages")).toBeHidden();
+
+  // Added to a list: it stays as it was, 받기 gives what it shows, and the next file is added.
+  for (const name of ["boom.txt", "undrawable.txt"]) {
+    await page.locator("#file-input").setInputFiles([file("b.txt"), file(name)]);
+    await expect(page.locator("#messages")).toHaveText(listFailed);
+    await expect(page.locator("#summary")).toContainText("파일 1개");
+    expect((await tableRows(page)).map((row) => row[0])).toEqual(["a.txt"]);
+  }
+  expect(inspect((await download(page))["fixed-files.zip"]).entries.map((entry) => entry.name)).toEqual(["a.txt"]);
+  await page.locator("#file-input").setInputFiles([file("c.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 2개");
+  expect((await tableRows(page)).map((row) => row[0])).toEqual(["a.txt", "c.txt"]);
+
+  // The cause is on the console, once each time.
+  expect(errors).toHaveLength(3);
+  expect(errors[0]).toContain("no list");
+  expect(thrown).toEqual([]);
+  errors = [];
+});
+
+test("a CP949 option the list cannot be made with is switched off again; 받기 pressed meanwhile gives nothing", async ({ page }) => {
+  const thrown = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
+  await loadWithFailingPlanner(page);
+  let loadTable = () => {};
+  const pressed = new Promise((resolve) => {
+    loadTable = () => resolve(undefined);
+  });
+  await page.route("**/cp949.js", async (route) => {
+    await pressed;
+    await route.continue();
+  });
+  await page.locator("#file-input").setInputFiles([file("no-cp949.txt")]);
+  await expect(page.locator("#summary")).toContainText("파일 1개");
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item.suggestedFilename()));
+
+  const option = page.getByLabel("구형 Windows용(CP949) ZIP도 함께 받기");
+  const button = page.getByRole("button", { name: "정리된 파일 받기(ZIP)" });
+  await option.check();
+  // Pressed while the CP949 table still loads: the archives asked for cannot be made.
+  await button.click();
+  loadTable();
+  await expect(page.locator("#messages")).toHaveText(listFailed);
+  await expect(option).not.toBeChecked();
+  await expect(button).toBeEnabled();
+  await expect(button).not.toHaveAttribute("aria-busy", "true");
+  await page.waitForTimeout(500);
+  expect(downloads).toEqual([]);
+  await expect(page.locator("#messages")).toHaveText(listFailed);
+
+  // Without the option everything is as before.
+  await button.click();
+  await expect(page.locator("#messages")).toContainText("fixed-files.zip을 받았어요");
+  await expect.poll(() => downloads).toEqual(["fixed-files.zip"]);
+
+  expect(errors).toEqual([expect.stringContaining("no list")]);
+  expect(thrown).toEqual([]);
+  errors = [];
 });

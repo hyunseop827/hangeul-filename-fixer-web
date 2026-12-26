@@ -6,11 +6,13 @@ playwright-report/
 .env
 .env.*
 .dev.vars*
-scripts/mail-roundtrip.local.json
 .claude/
+.wrangler/
+*.report.html
+
+# Left over from scripts that are gone: their OAuth secrets and results may still lie here, and this repository is public.
+scripts/mail-roundtrip.local.json
 scripts/mail-roundtrip.client.json
 scripts/mail-roundtrip.receiver.local.json
 client_secret_*.json
-.wrangler/
 results/
-*.report.html

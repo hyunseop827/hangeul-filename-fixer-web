@@ -33,22 +33,21 @@ const ui = {
 const state = {
   /** @type {import("./collect.js").Source[]} */
   sources: [],
-  cp949: false,
   rawMode: false,
   /** @type {import("../lib/plan.js").Plan | null} */
   plan: null,
+  /** What `plan` was made from; the page goes back to it when a new list cannot be made. */
+  planned: { sources: /** @type {import("./collect.js").Source[]} */ ([]), cp949: false },
   /** @type {AbortController | null} */
   build: null,
   /** Counts "비우기": reading that started before the last one is dropped. */
   epoch: 0,
   /** Counts refreshes: an older one that finishes late does not overwrite a newer plan. */
   refreshId: 0,
-  /** @type {Promise<void> | null} the refresh in progress; a download waits for it */
+  /** @type {Promise<boolean> | null} the refresh in progress (see refresh); a download waits for it */
   refreshing: null,
   /** Counts messages shown, so a late "stopped" note does not hide a newer one. */
   messageCount: 0,
-  /** @type {Map<string, Blob>} */
-  archives: new Map(),
   /** @type {Promise<typeof import("../lib/cp949.js")> | null} */
   cp949Module: null
 };
@@ -92,11 +91,12 @@ if (!("webkitdirectory" in ui.folderInput) || matchMedia("(pointer: coarse)").ma
   ui.pickFolder.hidden = true;
 }
 
-ui.cp949.addEventListener("change", () => {
-  state.cp949 = ui.cp949.checked;
-  void refresh();
-});
+ui.cp949.addEventListener("change", () => void refresh());
 ui.download.addEventListener("click", () => void downloadArchives());
+// An Enter key that is held down would press the button again and again, one download after the other.
+ui.download.addEventListener("keydown", (event) => {
+  if (event.repeat && event.key === "Enter") event.preventDefault();
+});
 ui.rawMode.addEventListener("click", () => {
   state.rawMode = !state.rawMode;
   ui.rawMode.setAttribute("aria-expanded", String(state.rawMode));
@@ -129,12 +129,18 @@ async function addSources(read) {
   if (epoch !== state.epoch) {
     return;
   }
-  state.sources.push(...sources);
-  showMessages(sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`));
+  // A new array: state.planned keeps the one before.
+  state.sources = [...state.sources, ...sources];
+  showMessages(fileNotes(sources));
   await refresh();
   if (epoch === state.epoch) {
     revealResult();
   }
+}
+
+/** What to say about files that were left out, or taken as they are. @param {import("./collect.js").Source[]} sources */
+function fileNotes(sources) {
+  return sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`);
 }
 
 /**
@@ -154,29 +160,51 @@ function scrollBehavior() {
   return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
+/**
+ * Makes the list again from what was put in. When that fails, the page goes back to the list it showed, with its files
+ * and its CP949 option, and says so: 받기 then gives what is on screen.
+ * @returns {Promise<boolean>} false when the list could not be made, or only without the CP949 option asked for
+ */
 function refresh() {
   const refreshId = ++state.refreshId;
   // Whatever archive was being made is for the old list.
   state.build?.abort();
   const refreshing = (async () => {
     let replaceNonCp949;
-    if (state.cp949) {
+    let asAsked = true;
+    // Asked each time: after going back to this page, the browser ticks the box again without a "change" event.
+    if (ui.cp949.checked) {
       try {
         state.cp949Module ??= import("../lib/cp949.js");
         replaceNonCp949 = (await state.cp949Module).replaceNonCp949;
       } catch {
+        asAsked = false;
         state.cp949Module = null;
-        state.cp949 = false;
         ui.cp949.checked = false;
-        showMessages(["구형 Windows용 표를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 켜 주세요."]);
+        // Files just added may have been left out: that has to stay on screen.
+        const added = state.sources.filter((source) => !state.planned.sources.includes(source));
+        showMessages([...fileNotes(added), "구형 Windows용 표를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 켜 주세요."]);
       }
     }
     if (refreshId !== state.refreshId) {
-      return;
+      return true;
     }
-    state.plan = makePlan(combineSources(state.sources), { cp949: state.cp949, replaceNonCp949 });
-    state.archives.clear();
-    render();
+    const { plan, planned } = state;
+    const cp949 = ui.cp949.checked;
+    try {
+      state.plan = makePlan(combineSources(state.sources), { cp949, replaceNonCp949 });
+      render();
+    } catch (error) {
+      console.error(error);
+      state.plan = plan;
+      state.sources = planned.sources;
+      ui.cp949.checked = planned.cp949;
+      showMessages(["목록을 만들지 못해서 방금 파일을 넣거나 옵션을 바꾼 것을 취소했어요. 파일을 나눠서 넣어 보고, 그래도 안 되면 페이지를 새로 고쳐 주세요."]);
+      render();
+      return false;
+    }
+    state.planned = { sources: state.sources, cp949 };
+    return asAsked;
   })();
   state.refreshing = refreshing;
   void refreshing.finally(() => {
@@ -212,24 +240,25 @@ async function downloadArchives() {
     return;
   }
   const epoch = state.epoch;
+  const hadFocus = document.activeElement === ui.download;
   ui.download.disabled = true;
   ui.download.setAttribute("aria-busy", "true");
-  // A list or option that just changed may still be loading (the CP949 table); the download is for the new one,
-  // and nothing is downloaded if the list was cleared meanwhile.
-  while (state.refreshing) {
-    await state.refreshing;
-  }
-  const plan = state.plan;
-  if (epoch !== state.epoch || !plan || plan.entries.length === 0) {
-    ui.download.disabled = !plan || plan.entries.length === 0;
-    ui.download.removeAttribute("aria-busy");
-    return;
-  }
   const build = new AbortController();
-  state.build = build;
-  const messageCount = state.messageCount;
+  let messageCount = state.messageCount;
   const notes = [];
   try {
+    // A list or option that just changed may still be loading (the CP949 table); the download is for the new one,
+    // and nothing is downloaded if that one could not be made or the list was cleared meanwhile.
+    let made = true;
+    while (state.refreshing) {
+      made = await state.refreshing;
+    }
+    const plan = state.plan;
+    if (!made || epoch !== state.epoch || !plan || plan.entries.length === 0) {
+      return;
+    }
+    state.build = build;
+    messageCount = state.messageCount;
     const archive = await buildArchive(plan, "utf8", build.signal);
     // A list changed while the archive was being made gets no download of the old one.
     build.signal.throwIfAborted();
@@ -259,21 +288,22 @@ async function downloadArchives() {
     }
     ui.download.disabled = !state.plan || state.plan.entries.length === 0;
     ui.download.removeAttribute("aria-busy");
+    // A disabled button loses the focus; it gets it back unless the focus has gone somewhere else meanwhile.
+    if (hadFocus && document.activeElement === document.body) ui.download.focus({ preventScroll: true });
     ui.progress.hidden = true;
   }
 }
 
-/** @param {import("../lib/plan.js").Plan} plan @param {"utf8" | "cp949"} encoding @param {AbortSignal} signal */
+/**
+ * Made anew at every click: the archive refers to the user's files, and one that has changed or gone since the last
+ * click would break the download off without a word.
+ * @param {import("../lib/plan.js").Plan} plan @param {"utf8" | "cp949"} encoding @param {AbortSignal} signal
+ */
 async function buildArchive(plan, encoding, signal) {
-  const cached = state.archives.get(encoding);
-  if (cached && state.plan === plan) {
-    return cached;
-  }
   const entries = encoding === "cp949" ? plan.cp949Entries ?? [] : plan.entries;
   let frame = 0;
-  let archive;
   try {
-    archive = await createZip(entries, {
+    return await createZip(entries, {
       encoding,
       signal,
       onProgress: ({ doneBytes, totalBytes }) => {
@@ -285,10 +315,6 @@ async function buildArchive(plan, encoding, signal) {
     // Also when the build stops: a frame still waiting would show the progress bar again.
     cancelAnimationFrame(frame);
   }
-  if (state.plan === plan) {
-    state.archives.set(encoding, archive);
-  }
-  return archive;
 }
 
 /** @param {"utf8" | "cp949"} encoding @param {number} done @param {number} total */
@@ -314,8 +340,16 @@ async function downloadOne(row) {
   }
   try {
     saveBlob(await entryData(row.entry), row.fixedName);
-  } catch {
-    showMessages([`${row.fixedName}: 이 압축 방식은 브라우저에서 풀 수 없어요. ZIP으로 받아 주세요.`]);
+  } catch (error) {
+    if (!row.entry.raw) {
+      showMessages([buildErrorMessage(error)]);
+      return;
+    }
+    const reason =
+      error instanceof ZipReadFileError
+        ? "넣은 ZIP에서 꺼내지 못했어요. ZIP이 넣은 뒤에 바뀌었거나 옮겨졌거나, 손상됐을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요."
+        : "이 압축 방식은 브라우저에서 풀 수 없어요. ZIP으로 받아 주세요.";
+    showMessages([`${row.fixedName}: ${reason}`]);
   }
 }
 

@@ -1,7 +1,8 @@
-// Lists the entries of a dropped ZIP without decompressing anything: the central directory and each local header are
-// read with Blob.slice, so even a large archive costs only a few small reads per entry. The compressed data is later
-// copied as it is into the new archive (see zip-write.js).
-import { extraFields, max16, max32, windowsHosts } from "./zip-format.js";
+// Lists the entries of a dropped ZIP without decompressing anything: the central directory and the local headers are
+// read with Blob.slice, so even a large archive costs only a small read or two per entry, and thousands of small
+// entries only a few reads in all (see stretchReader). The compressed data is later copied as it is into the new
+// archive (see zip-write.js).
+import { bytesAt, extraFields, max16, max32, stretchReader, windowsHosts } from "./zip-format.js";
 import { decodeEntryPath, possibleEncodings } from "./zip-names.js";
 
 /**
@@ -39,6 +40,7 @@ export async function readZip(archive) {
   const records = parseCentralDirectory(central, entryCount);
 
   const encodingFor = voteOnAmbiguous(records);
+  const read = stretchReader(archive);
 
   /** @type {ZipItem[]} */
   const items = [];
@@ -76,7 +78,7 @@ export async function readZip(archive) {
     /** @type {ZipItem["error"]} */
     let error = !isDirectory && record.flags & 0b1000001 ? "encrypted" : null;
     try {
-      const local = await readLocalHeader(archive, record.localOffset + shift);
+      const local = await readLocalHeader(read, record.localOffset + shift);
       raw.dataOffset = local.dataOffset;
       raw.localExtra = local.extra;
       if (!isDirectory && local.dataOffset + record.compressedSize > archive.size) {
@@ -142,10 +144,13 @@ function voteOnAmbiguous(records) {
 function parseCentralDirectory(central, entryCount) {
   const view = new DataView(central.buffer, central.byteOffset, central.byteLength);
   const records = [];
+  /** @param {number} at */
+  const isRecord = (at) => at + 46 <= central.length && view.getUint32(at, true) === 0x02014b50;
 
   let position = 0;
-  for (let index = 0; index < entryCount; index += 1) {
-    if (position + 46 > central.length || view.getUint32(position, true) !== 0x02014b50) {
+  // The count of an archive without ZIP64 has 16 bits, and some writers let it wrap around: a record that follows counts.
+  for (let index = 0; index < entryCount || isRecord(position); index += 1) {
+    if (!isRecord(position)) {
       throw new ZipReadError("corrupt", "The central directory is damaged");
     }
 
@@ -297,10 +302,10 @@ async function readZip64End(archive, tailView, tailStart, locatorPosition) {
   };
 }
 
-/** @param {Blob} archive @param {number} offset */
-async function readLocalHeader(archive, offset) {
-  // One read covers the header, the name and the usual extra fields.
-  const head = await bytesAt(archive, offset, 30 + 1024);
+/** @param {ReturnType<typeof stretchReader>} read @param {number} offset */
+async function readLocalHeader(read, offset) {
+  // This much covers the header, the name and the usual extra fields.
+  const head = await read(offset, 30 + 1024);
   const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
   if (head.length < 30 || view.getUint32(0, true) !== 0x04034b50) {
     throw new ZipReadError("corrupt", "A local header is missing");
@@ -312,7 +317,7 @@ async function readLocalHeader(archive, offset) {
   const extra =
     extraStart + extraLength <= head.length
       ? head.slice(extraStart, extraStart + extraLength)
-      : await bytesAt(archive, offset + extraStart, extraLength);
+      : (await read(offset + extraStart, extraLength)).slice();
   if (extra.length !== extraLength) {
     throw new ZipReadError("corrupt", "A local header is cut off");
   }
@@ -358,11 +363,6 @@ function findExtraField(extra, wanted) {
 /** @param {Uint8Array} bytes @param {number} signature */
 function hasSignature(bytes, signature) {
   return bytes.length >= 4 && new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) === signature;
-}
-
-/** @param {Blob} blob @param {number} offset @param {number} length */
-async function bytesAt(blob, offset, length) {
-  return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
 }
 
 /** @param {DataView} view @param {number} position */

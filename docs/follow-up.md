@@ -2,31 +2,24 @@
 
 도구, 설명 글, 배포까지 1단계는 끝났습니다. 사이트(<https://hangeul-filename-fixer-web.hs827.workers.dev>)는 검색 노출을 막은 채(`"indexable": false`) 올라가 있습니다. 아래는 남은 일입니다. 끝난 항목은 이 문서에서 지우고, 결과는 "결과를 적는 곳"에 반영합니다.
 
-기준: 2026년 12월 24일, main `ba83bf1`.
-
 ## 1. 확인
 
 | # | 일 | 확인 방법 | 필요한 것 | 결과를 적는 곳 |
 | --- | --- | --- | --- | --- |
-| 1.1 | Chrome + Gmail 웹에 `fixed-files.zip` 첨부 | 브라우저 자동 조작 도구 | Chrome과 거기에 연결한 자동 조작 확장, Gmail 계정 | [site/data/mail-test.json](../site/data/mail-test.json)의 "Chrome (Mac) · Gmail 웹" 줄 |
+| 1.1 | Chrome + Gmail 웹에 `fixed-files.zip` 첨부 | 브라우저 자동 조작 도구 | Chrome과 거기에 연결한 자동 조작 확장, Gmail 계정 | [site/data/mail-test.json](../site/data/mail-test.json)의 "Chrome (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip" 줄 |
 | 1.2 | Windows에서 두 ZIP 열기 | 사람이 직접 | Windows PC | `/mail-test/`의 "Windows에서 풀었을 때" 문단, 첫 화면 "궁금한 점", `/why/`·`/gmail-chrome/`의 "확인하는 중" 문구 |
-| 1.3 | Safari + Gmail 웹에 첨부 | 사람이 직접 | Safari, Gmail | mail-test.json의 "Safari (Mac) · Gmail 웹" 줄 |
+| 1.3 | Safari + Gmail 웹에 첨부 | 사람이 직접 | Safari, Gmail | mail-test.json의 "Safari (Mac) · Gmail 웹 · 이 사이트의 fixed-files.zip" 줄 |
 | 1.4 | 네이버·Daum 메일에 첨부 (선택) | 사람이 직접 | 각 메일 계정 | mail-test.json의 "네이버 메일 · Daum 메일" 줄 |
-| 1.5 | 다른 Gmail 계정으로 메일 왕복 | 메일 왕복 스크립트(사람이 실행) | 두 번째 Gmail 계정, 스크립트의 OAuth 클라이언트([mail-roundtrip.md](mail-roundtrip.md#처음-한-번-준비)) | `--update-table`이 "Gmail (다른 계정으로)" 줄을 고침 |
 | 1.6 | Safari에서 4GB가 넘는 파일 읽기 | Playwright WebKit으로 먼저, 그다음 실제 Safari | 4GB가 넘는 시험 파일 | 문제가 있으면 첫 화면 안내와 README |
 
-1.2–1.4의 순서는 [manual-checks.md](manual-checks.md)에 있습니다. 1.5는 이렇게 실행합니다.
-
-```bash
-node scripts/mail-roundtrip.mjs --send --to 다른주소@gmail.com --update-table
-```
+1.2–1.4의 순서는 [manual-checks.md](manual-checks.md)에 있습니다. 1.1이나 1.2가 끝나면 아직 확인 중이라고 적은 다른 곳도 함께 고칩니다: [README](../README.md)의 "하는 일", [rules.md](rules.md)의 "왜 ZIP인가", `/gmail-chrome/`.
 
 **1.1을 할 때 알아 둘 것**
-- 보낼 ZIP은 `npm run manual-kit`이 만드는 `results/manual-kit/fixed-files.zip`입니다(사이트와 같은 코드로 만듦).
+- 보낼 ZIP은 manual-checks.md의 준비대로 사이트에서 받은 `fixed-files.zip`입니다.
 - 확장의 파일 올리기 기능으로 첨부하므로 macOS 파일 선택 창을 거치지 않습니다.
   - ZIP 이름은 영문이라 이 차이가 결과에 영향을 주지 않을 것으로 봅니다(추론).
   - 한글 이름 파일을 그대로 첨부해 보는 비교(manual-checks.md 2번의 6단계)는 근거로 쓰지 않습니다.
-- 받은 메일의 원본과 내려받은 첨부는 [scripts/mail-roundtrip.mjs](../scripts/mail-roundtrip.mjs)의 `checkReceived`로 검사합니다.
+- 받은 메일은 원본의 `filename=`을 보고, 내려받은 첨부는 보낸 ZIP과 해시를 견준 뒤 [scripts/zip-inspect.mjs](../scripts/zip-inspect.mjs)로 검사합니다(manual-checks.md 2번의 4–5단계).
 - 사람이 한 확인이 아니므로 확인 방법을 "사람이 직접"으로 적지 않습니다. [scripts/build.mjs](../scripts/build.mjs)의 `evidence`와 `/mail-test/`의 "표 읽는 법"에 새 종류(예: "브라우저 자동 조작")를 더한 뒤 적습니다.
 
 ## 2. 정할 것
@@ -44,20 +37,21 @@ node scripts/mail-roundtrip.mjs --send --to 다른주소@gmail.com --update-tabl
 
 ## 4. 광고를 붙일 때
 
-1. 라이선스는 비상업으로 정했습니다([LICENSE](../LICENSE), 2026년 12월 24일). 라이선스는 저작권자가 다른 사람에게 주는 허락이라, 저작권자가 자기 사이트에 광고를 붙이는 것은 막지 않습니다.
-2. AdSense는 `workers.dev` 같은 남의 하위 도메인을 사이트로 받지 않을 가능성이 높아, 따로 도메인이 필요할 수 있습니다(추론). 도메인을 연결하면 `site/site.json`의 `url`(또는 Cloudflare의 `SITE_URL`)을 바꿉니다.
-3. 광고를 켜기 **전에** 처리방침을 고칩니다.
+비상업 라이선스([LICENSE](../LICENSE))는 저작권자가 다른 사람에게 주는 허락이라, 저작권자가 자기 사이트에 광고를 붙이는 것은 막지 않습니다.
+
+1. AdSense는 `workers.dev` 같은 남의 하위 도메인을 사이트로 받지 않을 가능성이 높아, 따로 도메인이 필요할 수 있습니다(추론). 도메인을 연결하면 `site/site.json`의 `url`(또는 Cloudflare의 `SITE_URL`)을 바꿉니다.
+2. 광고를 켜기 **전에** 처리방침을 고칩니다.
    - 5번: 광고 사업자의 쿠키
    - 8번: 맞춤형 광고와 거부 방법
    - 4번 국외 이전 표: 광고 사업자 추가
-4. [site/public/_headers](../site/public/_headers)의 CSP(`default-src 'none'`, `script-src 'self'`)가 외부 광고 스크립트를 막습니다. 광고 사업자가 요구하는 주소만 열어 줍니다.
-5. 광고 자리(`.ad-slot`)는 지금 설명 글의 위아래에만 있고, 첫 화면에는 없습니다. Cloudflare Web Analytics는 처리방침과 맞지 않으니 켜지 않습니다.
+3. [site/public/_headers](../site/public/_headers)의 CSP(`default-src 'none'`, `script-src 'self'`)가 외부 광고 스크립트를 막습니다. 광고 사업자가 요구하는 주소만 열어 줍니다. 같은 줄의 `require-trusted-types-for 'script'; trusted-types 'none'`은 스크립트가 HTML이나 다른 스크립트를 끼워 넣는 것을 막으니, 주소를 열어도 광고가 안 나오면 이 설정도 봅니다.
+4. 광고 자리(`.ad-slot`)는 지금 설명 글의 위아래에만 있고, 첫 화면에는 없습니다. Cloudflare Web Analytics는 처리방침과 맞지 않으니 켜지 않습니다.
 
 ## 5. 작은 손질
 
 | 일 | 위치 | 메모 |
 | --- | --- | --- |
-| 첫 화면 메시지의 문체 | [src/app/collect.js](../src/app/collect.js) | "넣었습니다" 등 합쇼체를 첫 화면처럼 해요체로 바꿉니다. [e2e/tool.spec.js](../e2e/tool.spec.js)의 문구도 같이 바꿉니다 |
+| 첫 화면 메시지의 문체 | [src/app/collect.js](../src/app/collect.js) | "넣었습니다" 등 합쇼체를 첫 화면처럼 해요체로 바꿉니다. [e2e/tool.spec.js](../e2e/tool.spec.js)와 [test/review-findings.test.js](../test/review-findings.test.js)의 문구도 같이 바꿉니다 |
 | 링크 미리보기 이미지의 문구 | [scripts/make-og-image.mjs](../scripts/make-og-image.mjs) | "결과는 ZIP 하나로"는 CP949 ZIP을 켜면 두 개가 됩니다. 문구를 고치고 `node scripts/make-og-image.mjs`로 `site/public/og.jpg`를 다시 만듭니다 |
 | `/gmail-chrome/` 검색 제목 폭 | site/pages/gmail-chrome.html | 어림 폭이 약 650px라 검색 결과에서 사이트 이름이 잘릴 수 있습니다. 검색 노출을 켠 뒤 실제 모습을 보고 정합니다 |
 | 새 파일의 실행 권한 | README 또는 첫 화면 "궁금한 점" | 낱개로 넣은 파일은 브라우저가 권한을 알려 주지 않아 ZIP에 `0644`로 들어갑니다(실행 권한이 빠짐). 넣은 ZIP 안의 항목은 원래 권한을 그대로 씁니다. 고칠 수 없으니 안내할지만 정합니다 |

@@ -1,8 +1,8 @@
-// The built site: every page has its title, description, canonical URL, Open Graph tags and JSON-LD; articles have
-// their two ad slots and the way back to the tool; sitemap.xml and robots.txt list the right pages.
+// The built site: every page has its title, description and Open Graph tags, and every page but 404.html a canonical
+// URL and JSON-LD; articles have their two ad slots and the way back to the tool; sitemap.xml lists the right pages.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -20,6 +20,14 @@ const pagePaths = ["/", ...config.articles, ...config.footer];
 const build = (out, env) => execFileSync("node", ["scripts/build.mjs"], { cwd: root, env: { ...process.env, DIST_DIR: out, ...env }, stdio: "pipe" });
 /** @param {string} path @param {string} [folder] */
 const html = (path, folder = dist) => readFileSync(join(folder, ...path.split("/").filter(Boolean), "index.html"), "utf8");
+/** Copies what the build needs, for a test that adds files to it or could delete some. @param {string} copy */
+const copyRepository = (copy) => {
+  mkdirSync(join(copy, "scripts"), { recursive: true });
+  copyFileSync(join(root, "scripts", "build.mjs"), join(copy, "scripts", "build.mjs"));
+  for (const name of ["site", "src"]) {
+    cpSync(join(root, name), join(copy, name), { recursive: true });
+  }
+};
 /** @param {string} page @param {string} property */
 const meta = (page, property) => new RegExp(`<meta (?:property|name)="${property}" content="([^"]*)">`).exec(page)?.[1];
 
@@ -129,6 +137,18 @@ describe("site build", () => {
     assert.ok(!notFound.includes("rel=\"canonical\""));
   });
 
+  test("a page in a folder inside site/pages/ stops the build instead of being left out", async () => {
+    await withTemporaryFolder((copy) => {
+      copyRepository(copy);
+      const buildCopy = () => execFileSync("node", [join(copy, "scripts", "build.mjs")], { env: { ...process.env, DIST_DIR: "" }, stdio: "pipe" });
+      const pages = join(copy, "site", "pages");
+      mkdirSync(join(pages, "guide"));
+      buildCopy();
+      copyFileSync(join(pages, "why.html"), join(pages, "guide", "index.html"));
+      assert.throws(buildCopy, /Error: site.pages.guide.index\.html is in a folder/);
+    });
+  });
+
   test("the mail test page shows the table from site/data/mail-test.json", () => {
     const data = JSON.parse(readFileSync(join(root, "site", "data", "mail-test.json"), "utf8"));
     const page = html("/mail-test/");
@@ -137,7 +157,7 @@ describe("site build", () => {
     assert.equal((page.match(/<tr class="result-pending">/g) ?? []).length, data.rows.filter((row) => row.result === "pending").length);
   });
 
-  test("no page says anything is sent to a server", () => {
+  test("every page says that files are not sent to a server", () => {
     for (const path of pagePaths) {
       assert.ok(html(path).includes("파일은 서버로 전송되지 않습니다"), path);
     }
@@ -197,6 +217,10 @@ describe("keeping the site out of search engines", () => {
 });
 
 describe("the folder the site is built into", () => {
+  // The file by which a build knows an earlier build.
+  const naming = join("assets", "js", "lib", "naming.js");
+  const newNaming = readFileSync(join(root, "src", "lib", "naming.js"), "utf8");
+
   /** What a build that stopped wrote to stderr; a build that ran fails the test. @param {() => unknown} run */
   const refusal = (run) => {
     try {
@@ -212,11 +236,7 @@ describe("the folder the site is built into", () => {
       // A copy of what the build needs, with a folder around it: a build that deleted its target after all could
       // only delete this copy.
       const copy = join(folder, "around", "repository");
-      mkdirSync(join(copy, "scripts"), { recursive: true });
-      copyFileSync(join(root, "scripts", "build.mjs"), join(copy, "scripts", "build.mjs"));
-      for (const name of ["site", "src"]) {
-        cpSync(join(root, name), join(copy, name), { recursive: true });
-      }
+      copyRepository(copy);
       writeFileSync(join(folder, "around", "keep.txt"), "keep");
       const link = join(folder, "link");
       symlinkSync(copy, link, "junction");
@@ -258,23 +278,85 @@ describe("the folder the site is built into", () => {
       assert.match(refusal(() => build(join(own, "keep.txt"), {})), /it is not a folder/);
       assert.equal(readFileSync(join(own, "keep.txt"), "utf8"), "keep");
 
-      // What a build leaves when it stops in its first moments is not recognized: the message says what to do.
-      const left = join(folder, "left");
-      mkdirSync(join(left, "assets", "js"), { recursive: true });
-      assert.match(refusal(() => build(left, {})), /\(assets\); if an interrupted build left it, delete the folder yourself\. The build deletes/);
-      assert.ok(existsSync(join(left, "assets", "js")));
+      // The empty folders a stopped build leaves count as empty, but not with anything else in them, and no others do.
+      for (const [path, put] of /** @type {Array<[string, (path: string) => void]>} */ ([
+        [join("assets", "js", "lib", "file"), (path) => writeFileSync(path, "keep")],
+        [join("assets", "js", "link"), (path) => symlinkSync(own, path, "junction")],
+        [join("photos", "2026"), (path) => mkdirSync(path)]
+      ])) {
+        const other = mkdtempSync(join(folder, "other-"));
+        mkdirSync(join(other, path, ".."), { recursive: true });
+        put(join(other, path));
+        assert.match(refusal(() => build(other, {})), /it has content that is not an earlier build of this site \((assets|photos)\)/, path);
+        assert.ok(existsSync(join(other, path)), path);
+      }
 
       const fresh = join(folder, "some", "folder");
       build(fresh, {});
       assert.ok(existsSync(join(fresh, "index.html")));
       writeFileSync(join(fresh, "stale.html"), "stale");
+      writeFileSync(join(fresh, naming), "stale");
+      chmodSync(join(fresh, naming), 0o444);
       build(fresh, {});
       assert.equal(existsSync(join(fresh, "stale.html")), false, "an earlier build is replaced whole");
+      assert.equal(readFileSync(join(fresh, naming), "utf8"), newNaming);
 
       const empty = join(folder, "empty");
       mkdirSync(empty);
       build(empty, {});
       assert.ok(existsSync(join(empty, "index.html")));
+    });
+  });
+
+  test("a build that was stopped half way can be run again", async () => {
+    // Loaded into a build, this stops it before it deletes naming.js (rmSync) or copies the new one (copyFileSync).
+    /** @param {string} step */
+    const stopAt = (step) =>
+      `import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module"; const real = fs.${step}; fs.${step} = (path, ...rest) => (path.endsWith("naming.js") ? process.exit(9) : real(path, ...rest)); syncBuiltinESMExports();`;
+    /** @param {string} out */
+    const files = (out) => readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory()).map((entry) => entry.name).sort();
+    await withTemporaryFolder((folder) => {
+      const earlier = join(folder, "earlier");
+      build(earlier, {});
+      const complete = files(earlier);
+      for (const [out, step, kept] of /** @type {Array<[string, string, string[]]>} */ ([
+        [earlier, "rmSync", ["naming.js"]],
+        [earlier, "copyFileSync", []],
+        [join(folder, "new"), "copyFileSync", []]
+      ])) {
+        assert.throws(() => build(out, { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(stopAt(step))}` }), { status: 9 });
+        const left = files(out);
+        build(out, {});
+        assert.deepEqual(files(out), complete);
+        assert.deepEqual(left, kept);
+      }
+    });
+  });
+
+  test("a link is replaced by a real folder or file, and what it points to is left alone", async () => {
+    await withTemporaryFolder((folder) => {
+      const elsewhere = join(folder, "elsewhere");
+      build(elsewhere, {});
+      writeFileSync(join(elsewhere, naming), "keep");
+      writeFileSync(join(elsewhere, "keep.txt"), "keep");
+      const before = readdirSync(elsewhere, { recursive: true }).sort();
+
+      // The output folder itself, a folder on the way to naming.js, and naming.js.
+      for (const linked of ["", "assets", naming]) {
+        const out = join(folder, "out");
+        const link = join(out, linked);
+        if (linked) {
+          build(out, {});
+          rmSync(link, { recursive: true });
+        }
+        symlinkSync(join(elsewhere, linked), link, linked === naming ? "file" : "junction");
+        build(out, {});
+        assert.equal(lstatSync(link).isSymbolicLink(), false, linked);
+        assert.equal(readFileSync(join(out, naming), "utf8"), newNaming, linked);
+        assert.deepEqual(readdirSync(elsewhere, { recursive: true }).sort(), before, linked);
+        assert.equal(readFileSync(join(elsewhere, naming), "utf8"), "keep", linked);
+        rmSync(out, { recursive: true });
+      }
     });
   });
 });
