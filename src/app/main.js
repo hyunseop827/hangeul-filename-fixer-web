@@ -131,11 +131,16 @@ async function addSources(read) {
   }
   // A new array: state.planned keeps the one before.
   state.sources = [...state.sources, ...sources];
-  showMessages(sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`));
+  showMessages(fileNotes(sources));
   await refresh();
   if (epoch === state.epoch) {
     revealResult();
   }
+}
+
+/** What to say about files that were left out, or taken as they are. @param {import("./collect.js").Source[]} sources */
+function fileNotes(sources) {
+  return sources.filter((source) => source.kind === "error").map((source) => `${source.name}: ${source.message}`);
 }
 
 /**
@@ -176,7 +181,9 @@ function refresh() {
         asAsked = false;
         state.cp949Module = null;
         ui.cp949.checked = false;
-        showMessages(["구형 Windows용 표를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 켜 주세요."]);
+        // Files just added may have been left out: that has to stay on screen.
+        const added = state.sources.filter((source) => !state.planned.sources.includes(source));
+        showMessages([...fileNotes(added), "구형 Windows용 표를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 켜 주세요."]);
       }
     }
     if (refreshId !== state.refreshId) {

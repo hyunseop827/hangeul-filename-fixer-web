@@ -679,6 +679,28 @@ test("받기 pressed while the CP949 table loads gives nothing when the table ca
   errors = [];
 });
 
+test("a CP949 table that cannot be loaded does not hide the note that a ZIP was left out", async ({ page }) => {
+  let failTable = () => {};
+  const noted = new Promise((resolve) => {
+    failTable = () => resolve(undefined);
+  });
+  await page.route("**/zip-read.js", (route) => route.abort());
+  await page.route("**/cp949.js", async (route) => {
+    await noted;
+    await route.abort();
+  });
+  await page.locator("#file-input").setInputFiles([file("a.txt")]);
+  await page.locator("#cp949-option").check();
+  await page.locator("#file-input").setInputFiles([file("과제.zip")]);
+  const messages = page.locator("#messages");
+  await expect(messages).toContainText("과제.zip: ZIP을 여는 기능을 불러오지 못해 넣지 않았어요.");
+  failTable();
+  await expect(messages).toContainText("구형 Windows용 표를 불러오지 못했어요.");
+  await expect(messages).toContainText("과제.zip: ZIP을 여는 기능을 불러오지 못해 넣지 않았어요.");
+  // The browser reports the requests this test aborted on its console.
+  errors = [];
+});
+
 /**
  * Loads the page again with a planner that fails for a file called "boom.txt", and for one called "no-cp949.txt" with
  * the CP949 option; its list with an "undrawable.txt" cannot be drawn. (No real input is known that does this.)
