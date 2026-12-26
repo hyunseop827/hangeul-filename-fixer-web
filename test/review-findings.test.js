@@ -68,7 +68,7 @@ describe("garbled names (correctness 4)", () => {
     }
   });
 
-  test("CP949 read as Latin-1 or as CP437 is still put back", () => {
+  test("CP949 read as Latin-1 is still put back", () => {
     const bytes = cp949("과제 보고서.hwp");
     const latin1 = String.fromCharCode(...bytes);
     assert.equal(latin1, "°úÁ¦ º¸°í¼\u00ad.hwp");

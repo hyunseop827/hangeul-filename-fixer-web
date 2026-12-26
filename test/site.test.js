@@ -157,7 +157,7 @@ describe("site build", () => {
     assert.equal((page.match(/<tr class="result-pending">/g) ?? []).length, data.rows.filter((row) => row.result === "pending").length);
   });
 
-  test("no page says anything is sent to a server", () => {
+  test("every page says that files are not sent to a server", () => {
     for (const path of pagePaths) {
       assert.ok(html(path).includes("파일은 서버로 전송되지 않습니다"), path);
     }
