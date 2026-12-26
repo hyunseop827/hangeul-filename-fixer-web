@@ -107,7 +107,13 @@ async function sourcesFrom(topFiles, items) {
       continue;
     }
     try {
-      sources.push({ kind: "zip", name: file.name, size: file.size, lastModified: file.lastModified, items: await readZip(file) });
+      const entries = await readZip(file);
+      if (entries.every((entry) => entry.path.length === 0)) {
+        // Nothing to list: without a note, the page would look as if it had not taken the ZIP.
+        sources.push({ kind: "error", name: file.name, message: "비어 있는 ZIP이라 넣을 파일이 없어요." });
+        continue;
+      }
+      sources.push({ kind: "zip", name: file.name, size: file.size, lastModified: file.lastModified, items: entries });
     } catch (error) {
       // Not a ZIP after all, or one that cannot be read: it goes in as a file, and the user is told.
       plain.push(fileItem(file, [file.name]));

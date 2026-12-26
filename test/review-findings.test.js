@@ -582,6 +582,16 @@ describe("fifth review", () => {
     }
   });
 
+  test("a ZIP with nothing in it gets a note, alone and next to other files", async () => {
+    const memo = new File(["x"], "메모.txt", { lastModified: 0 });
+    const note = { kind: "error", name: "빈.zip", message: "비어 있는 ZIP이라 넣을 파일이 없어요." };
+    for (const entries of [[], [{ name: utf8("./") }]]) {
+      const zip = new File([buildRawZip(entries)], "빈.zip", { lastModified: 0 });
+      assert.deepEqual(await sourcesFromInput([zip]), [note]);
+      assert.deepEqual((await sourcesFromInput([zip, memo])).slice(1), [note]);
+    }
+  });
+
   test("a time before 1970 is read as it is, and the folder made for the file gets the earliest DOS date", async () => {
     // 1969-01-01 00:00:00 UTC. Zip tools write a time before 1970 as a negative number of seconds.
     const seconds = -31_536_000;
