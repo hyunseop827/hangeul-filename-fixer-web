@@ -144,10 +144,13 @@ function voteOnAmbiguous(records) {
 function parseCentralDirectory(central, entryCount) {
   const view = new DataView(central.buffer, central.byteOffset, central.byteLength);
   const records = [];
+  /** @param {number} at */
+  const isRecord = (at) => at + 46 <= central.length && view.getUint32(at, true) === 0x02014b50;
 
   let position = 0;
-  for (let index = 0; index < entryCount; index += 1) {
-    if (position + 46 > central.length || view.getUint32(position, true) !== 0x02014b50) {
+  // The count of an archive without ZIP64 has 16 bits, and some writers let it wrap around: a record that follows counts.
+  for (let index = 0; index < entryCount || isRecord(position); index += 1) {
+    if (!isRecord(position)) {
       throw new ZipReadError("corrupt", "The central directory is damaged");
     }
 

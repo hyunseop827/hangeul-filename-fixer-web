@@ -643,6 +643,13 @@ print(json.dumps(True))
     assert.deepEqual(items.map((item) => [item.path[0], item.error]), [["a.txt", "corrupt"], ["b.txt", null], ["c.txt", null]]);
   });
 
+  test("an entry count that wrapped around at 65,536, as some writers without ZIP64 leave it, does not cut the list short", async () => {
+    const archive = buildRawZip(["a", "b", "c"].map((name) => ({ name: utf8(`${name}.txt`) })));
+    const view = new DataView(archive.buffer);
+    for (const position of [archive.length - 14, archive.length - 12]) view.setUint16(position, 1, true);
+    assert.deepEqual((await readZip(new Blob([archive]))).map((item) => item.path[0]), ["a.txt", "b.txt", "c.txt"]);
+  });
+
   test("not a ZIP, or cut short", async () => {
     await assert.rejects(readZip(new Blob(["hello"])), (error) => error instanceof ZipReadError && error.code === "not-zip");
     await assert.rejects(readZip(new Blob([randomBytes(5000)])), (error) => error instanceof ZipReadError && error.code === "not-zip");
