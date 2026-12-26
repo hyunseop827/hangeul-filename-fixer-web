@@ -5,7 +5,7 @@
 //
 // New files are stored, not compressed: what people attach (PDF, HWP, Office, images, ZIP) is compressed already,
 // and storing keeps a few hundred MB fast. Entries from a dropped ZIP keep their compressed bytes, method, CRC,
-// times and attributes; only the name is new.
+// times and (except in the "cp949" archive) attributes; only the name is new.
 //
 // Names: "utf8" writes UTF-8 with general purpose bit 11 on every entry; "cp949" writes CP949 bytes with bit 11 off,
 // for legacy Windows that ignores the flag. Its entries also say they were made on MS-DOS: 7-Zip reads an
