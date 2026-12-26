@@ -19,30 +19,27 @@ export function saveBlob(blob, name) {
 
 /**
  * The data of one entry as a file of its own: a new file is itself; an entry of a dropped ZIP is sliced out, and
- * inflated when it was deflated. Only inflating reads the ZIP: when that fails, the ZIP was moved or changed after it
- * was added, or is damaged (ZipReadFileError). Any other error is a compression this browser cannot undo.
+ * inflated when it was deflated. When reading it fails, the file or the ZIP was moved or changed after it was added, or
+ * the ZIP is damaged (ZipReadFileError). Any other error is a compression this browser cannot undo.
  * @param {import("../lib/zip-write.js").ZipEntry} entry
  * @returns {Promise<Blob>}
  */
 export async function entryData(entry) {
-  if (entry.blob) {
-    return entry.blob;
-  }
   const raw = entry.raw;
-  if (!raw) {
-    return new Blob([]);
+  const data = raw ? raw.archive.slice(raw.dataOffset, raw.dataOffset + raw.compressedSize) : entry.blob ?? new Blob([]);
+  // Made before the ZIP is read: a browser that does not know "deflate-raw" throws here, which is no fault of the ZIP.
+  const inflate = raw?.method === 8 && typeof DecompressionStream === "function" ? new DecompressionStream("deflate-raw") : null;
+  if (raw && raw.method !== 0 && !inflate) {
+    throw new Error("unsupported-method");
   }
-  const compressed = raw.archive.slice(raw.dataOffset, raw.dataOffset + raw.compressedSize);
-  if (raw.method === 0) {
-    return compressed;
-  }
-  if (raw.method === 8 && typeof DecompressionStream === "function") {
-    const inflated = compressed.stream().pipeThrough(new DecompressionStream("deflate-raw"));
-    try {
-      return await new Response(inflated).blob();
-    } catch (error) {
-      throw new ZipReadFileError(entry.name, error);
+  try {
+    if (inflate) {
+      return await new Response(data.stream().pipeThrough(inflate)).blob();
     }
+    // Only the browser's download reads the rest, and it does not tell the page when it fails: so one byte is tried here.
+    await data.slice(0, 1).arrayBuffer();
+    return data;
+  } catch (error) {
+    throw new ZipReadFileError(entry.name, error);
   }
-  throw new Error("unsupported-method");
 }

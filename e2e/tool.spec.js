@@ -301,7 +301,7 @@ test("an entry that cannot be taken out of a dropped ZIP says why", async ({ pag
   const root = mkdtempSync(join(tmpdir(), "hff-e2e-entry-"));
   try {
     const zip = join(root, "a.zip");
-    writeFileSync(zip, buildRawZip([entry("bzip2.txt", 12, deflated), entry("damaged.txt", 8, Buffer.alloc(deflated.length, 0xff)), entry("notes.txt", 8, deflated)]));
+    writeFileSync(zip, buildRawZip([entry("bzip2.txt", 12, deflated), entry("damaged.txt", 8, Buffer.alloc(deflated.length, 0xff)), entry("notes.txt", 8, deflated), entry("stored.txt", 0, data)]));
     await page.locator("#file-input").setInputFiles(zip);
     await page.getByRole("button", { name: "파일 그대로 받기 (메일 첨부에는 비추천)" }).click();
     const unreadable = "넣은 ZIP에서 꺼내지 못했어요. ZIP이 넣은 뒤에 바뀌었거나 옮겨졌거나, 손상됐을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요.";
@@ -311,8 +311,30 @@ test("an entry that cannot be taken out of a dropped ZIP says why", async ({ pag
     await page.getByRole("button", { name: "damaged.txt 그대로 받기" }).click();
     await expect(page.locator("#messages")).toHaveText(`damaged.txt: ${unreadable}`);
     rmSync(zip);
-    await page.getByRole("button", { name: "notes.txt 그대로 받기" }).click();
-    await expect(page.locator("#messages")).toHaveText(`notes.txt: ${unreadable}`);
+    for (const name of ["notes.txt", "stored.txt"]) {
+      await page.getByRole("button", { name: `${name} 그대로 받기` }).click();
+      await expect(page.locator("#messages")).toHaveText(`${name}: ${unreadable}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a new file that is gone when it is downloaded on its own is named in a message, and no download starts", async ({ page }) => {
+  const root = mkdtempSync(join(tmpdir(), "hff-e2e-gone-"));
+  try {
+    const path = join(root, "과제.hwp");
+    writeFileSync(path, "data");
+    await page.locator("#file-input").setInputFiles(path);
+    await page.getByRole("button", { name: "파일 그대로 받기 (메일 첨부에는 비추천)" }).click();
+    let downloads = 0;
+    page.on("download", () => {
+      downloads += 1;
+    });
+    rmSync(path);
+    await page.getByRole("button", { name: "과제.hwp 그대로 받기" }).click();
+    await expect(page.locator("#messages")).toHaveText("‘과제.hwp’ 파일을 읽지 못했어요. 넣은 뒤에 바뀌었거나 옮겨졌거나, 읽을 권한이 없을 수 있어요. 확인한 뒤 비우고 다시 넣어 주세요.");
+    expect(downloads).toBe(0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
