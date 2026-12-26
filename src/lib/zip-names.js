@@ -23,7 +23,7 @@ const cp437High =
 const hangul = /[가-힣\u1100-\u11ffㄱ-ㆎ]/;
 const hangulSyllable = /[가-힣]/;
 // ignoreBOM: a name that begins with U+FEFF keeps it, so the naming rules remove it and say so, as for a plain file.
-const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
  * @typedef {"utf8-flag" | "unicode-path" | "ascii" | "utf8" | "cp949" | "cp437"} NameEncoding
@@ -242,13 +242,22 @@ function isClean(text) {
   return !/[\u0000-\u001f\ufffd]/.test(text);
 }
 
-/** @param {Uint8Array} bytes */
+/**
+ * The text, or null when the bytes are not UTF-8, which is the answer to most tries while a ZIP is read. A decoder that
+ * throws takes about ten times as long for those as one that puts U+FFFD in place of what it cannot read.
+ * @param {Uint8Array} bytes
+ */
 function tryUtf8(bytes) {
-  try {
-    return utf8.decode(bytes);
-  } catch {
+  const text = utf8.decode(bytes);
+  if (!text.includes("\ufffd")) {
+    return text;
+  }
+  // The name may have a U+FFFD of its own (EF BF BD). Then, and only then, its text gives the same bytes again.
+  if (!bytes.includes(0xef)) {
     return null;
   }
+  const again = new TextEncoder().encode(text);
+  return again.length === bytes.length && again.every((byte, index) => byte === bytes[index]) ? text : null;
 }
 
 /**

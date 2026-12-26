@@ -522,6 +522,19 @@ describe("decodeEntryPath and repairGarbledName", () => {
     }
   });
 
+  test("a name is UTF-8 when all its bytes are, also with a U+FFFD or U+FEFF of its own", () => {
+    const decode = (bytes) => decodeEntryPath(bytes, 0x800, new Uint8Array(0));
+    for (const name of ["\ufffd", "\ufeff", "가\ufffd.txt", "\ufeff\ufffd😀", "\ud7ff\ue000\u{10ffff}"]) {
+      const { path, pathInfo } = decode(utf8(name));
+      sameSpelling(path[0], name);
+      assert.equal(pathInfo[0].encoding, "utf8-flag");
+    }
+    // Stray, overlong, surrogate, too large and cut-off sequences. The last two also hold a real U+FFFD.
+    for (const bytes of ["80", "ff", "c080", "c1bf", "e09fbf", "f08fbfbf", "eda080", "f4908080", "f5808080", "eab0", "efbf", "efbfbd80", "f09f98efbfbd"]) {
+      assert.notEqual(decode(new Uint8Array(Buffer.from(bytes, "hex"))).pathInfo[0].encoding, "utf8-flag", bytes);
+    }
+  });
+
   test("a short CP949 name that happens to be valid UTF-8, without other clues", () => {
     // Find a syllable whose CP949 bytes form a two-byte UTF-8 sequence for U+0080–U+00BF.
     let syllable = "";
