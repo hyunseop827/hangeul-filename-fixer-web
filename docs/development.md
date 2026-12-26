@@ -79,7 +79,7 @@ npm run test:e2e:workers
 node scripts/zip-inspect.mjs ~/Downloads/fixed-files.zip
 ```
 
-**Lighthouse** — `npm run serve`를 켠 상태에서 Playwright가 설치한 Chromium으로 모바일 기준을 잽니다. 2026-10-19에 쟀을 때는 9개 페이지 모두 성능·접근성·권장사항·SEO 100이었습니다. 이 수치는 검색 노출 스위치(`"indexable"`)를 넣기 전에 적은 것이고 그 뒤로 고친 적이 없으니, 지금 값은 다시 재야 압니다. 지금 기본 빌드는 모든 페이지에 `noindex`가 붙어 SEO 항목이 달라질 수 있으므로, 그때와 견주려면 `INDEXABLE=true npm run build`로 만든 빌드에서 재세요.
+**Lighthouse** — `npm run serve`를 켠 상태에서 Playwright가 설치한 Chromium으로 모바일 기준을 잽니다. 지금 기본 빌드는 모든 페이지에 `noindex`가 붙어 SEO 점수가 낮게 나올 수 있으니, SEO까지 보려면 `INDEXABLE=true npm run build`로 빌드한 다음 `npm run serve`를 다시 켜고 재세요.
 
 ```bash
 CHROME_PATH="$(ls -d ~/Library/Caches/ms-playwright/chromium-*/chrome-mac*/*.app/Contents/MacOS/* | head -1)" npx lighthouse@13.5.0 http://127.0.0.1:4173/ --only-categories=performance,accessibility,best-practices,seo --view
